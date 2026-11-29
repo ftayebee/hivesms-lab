@@ -8,7 +8,7 @@ export const sendSmsSamples: CodeSample[] = [
     label: "cURL",
     language: "bash",
     code: `curl -X POST ${BASE}/sms/send \\
-  -H "Authorization: Bearer $MZSMS_API_KEY" \\
+  -H "Authorization: Bearer $AISMS_API_KEY" \\
   -H "Content-Type: application/json" \\
   -H "Idempotency-Key: order-10234-otp" \\
   -d '{
@@ -25,7 +25,7 @@ export const sendSmsSamples: CodeSample[] = [
 const res = await fetch("${BASE}/sms/send", {
   method: "POST",
   headers: {
-    "Authorization": \`Bearer \${process.env.MZSMS_API_KEY}\`,
+    "Authorization": \`Bearer \${process.env.AISMS_API_KEY}\`,
     "Content-Type": "application/json",
     "Idempotency-Key": "order-10234-otp",
   },
@@ -56,7 +56,7 @@ curl_setopt_array($ch, [
     CURLOPT_POST => true,
     CURLOPT_RETURNTRANSFER => true,
     CURLOPT_HTTPHEADER => [
-        "Authorization: Bearer " . getenv("MZSMS_API_KEY"),
+        "Authorization: Bearer " . getenv("AISMS_API_KEY"),
         "Content-Type: application/json",
         "Idempotency-Key: order-10234-otp",
     ],
@@ -79,7 +79,7 @@ import requests
 res = requests.post(
     "${BASE}/sms/send",
     headers={
-        "Authorization": f"Bearer {os.environ['MZSMS_API_KEY']}",
+        "Authorization": f"Bearer {os.environ['AISMS_API_KEY']}",
         "Idempotency-Key": "order-10234-otp",
     },
     json={
@@ -145,7 +145,7 @@ export const bulkSmsSamples: CodeSample[] = [
     label: "cURL",
     language: "bash",
     code: `curl -X POST ${BASE}/sms/bulk \\
-  -H "Authorization: Bearer $MZSMS_API_KEY" \\
+  -H "Authorization: Bearer $AISMS_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
     "sender_id": "YOURBRAND",
@@ -183,7 +183,7 @@ export const statusSamples: CodeSample[] = [
     label: "cURL",
     language: "bash",
     code: `curl ${BASE}/messages/5b0f2c7e-7a55-4b1e-9d0a-3c1d2e4f6a70 \\
-  -H "Authorization: Bearer $MZSMS_API_KEY"`,
+  -H "Authorization: Bearer $AISMS_API_KEY"`,
   },
   {
     label: "Response",
@@ -216,7 +216,7 @@ export const balanceSamples: CodeSample[] = [
   {
     label: "cURL",
     language: "bash",
-    code: `curl ${BASE}/balance -H "Authorization: Bearer $MZSMS_API_KEY"`,
+    code: `curl ${BASE}/balance -H "Authorization: Bearer $AISMS_API_KEY"`,
   },
   {
     label: "Response",
