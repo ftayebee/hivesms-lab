@@ -6,6 +6,7 @@ use App\Models\Message;
 use App\Models\MessageEvent;
 use App\Services\Platform\SettingsService;
 use App\Services\Wallet\WalletService;
+use App\Services\WhiteLabel\ResellerBilling;
 use App\Support\Dhaka;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
@@ -127,7 +128,7 @@ class DeliveryService
                 $data['failedAt'] = $ts;
             }
             Message::query()->whereKey($u['messageId'])->update($data);
-            $msg = Message::query()->findOrFail($u['messageId'], ['id', 'organizationId', 'campaignId', 'to', 'segments', 'cost', 'refundedAt', 'errorCode', 'errorMessage', 'clientReference']);
+            $msg = Message::query()->findOrFail($u['messageId'], ['id', 'organizationId', 'campaignId', 'to', 'segments', 'cost', 'wholesaleCost', 'refundedAt', 'errorCode', 'errorMessage', 'clientReference']);
 
             // Refunds: always when the message never left the platform; otherwise per policy.
             // An UNKNOWN message may have been delivered: refunded only on an explicit staff decision.
@@ -142,6 +143,7 @@ class DeliveryService
                     'referenceType' => 'message',
                     'referenceId' => $msg->id,
                 ]);
+                app(ResellerBilling::class)->refund($msg->organizationId, $msg->id, $msg->wholesaleCost !== null ? (string) $msg->wholesaleCost : null, $msg->to);
                 Message::query()->whereKey($msg->id)->update(['refundedAt' => now()->format('Y-m-d H:i:s.v')]);
             }
 

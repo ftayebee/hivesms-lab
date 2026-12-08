@@ -9,25 +9,38 @@ import { db } from "@/lib/db";
 import { formatBDT } from "@/lib/format";
 import { enabledOptInFeatures, laravelEnabled } from "@/lib/laravel/flags";
 import { getLaravelMe } from "@/lib/laravel/session";
+import { getBrand } from "@/lib/brand";
+import { BrandProvider } from "@/components/shared/brand-context";
+import { BrandStyle } from "@/components/shared/brand-style";
+import type { Metadata } from "next";
 
-export const metadata = { title: "Dashboard", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const brand = await getBrand();
+  return {
+    title: brand.isWhiteLabel ? { default: "Dashboard", template: `%s | ${brand.name}` } : "Dashboard",
+    robots: { index: false, follow: false },
+    ...(brand.isWhiteLabel && brand.logoUrl ? { icons: { icon: brand.logoUrl } } : {}),
+  };
+}
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { session, ctx } = await requireTenant();
-  const { locale } = await getT();
+  const [{ locale }, brand] = await Promise.all([getT(), getBrand()]);
   const shell = laravelEnabled("auth") ? await shellFromLaravel(ctx.organizationId) : await shellFromPrisma(session.user.id, ctx);
   const { org } = shell;
 
   return (
     <I18nProvider locale={locale}>
+      <BrandProvider brand={brand}>
+      <BrandStyle brand={brand} />
       <TooltipProvider>
         <div lang={locale}>
           <DashboardShell
-            user={{ name: session.user.name, email: session.user.email, isStaff: session.user.platformRole !== "USER" }}
+            user={{ name: session.user.name, email: session.user.email, isStaff: session.user.platformRole !== "USER" && !brand.isWhiteLabel }}
             organization={{ id: ctx.organizationId, name: org.name, roleName: shell.roleName }}
             organizations={shell.organizations}
             permissions={ctx.permissions}
-            features={enabledOptInFeatures()}
+            features={enabledOptInFeatures().filter((f) => !(brand.isWhiteLabel && f === "whiteLabel"))}
             unreadNotifications={shell.unread}
             balanceLabel={shell.balance !== null ? formatBDT(shell.balance, locale) : null}
           >
@@ -41,6 +54,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           </DashboardShell>
         </div>
       </TooltipProvider>
+      </BrandProvider>
     </I18nProvider>
   );
 }

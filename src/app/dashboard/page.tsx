@@ -17,8 +17,13 @@ import { formatBDT, formatDate, formatDateTime, formatNumber, formatPercent } fr
 import { parseRange } from "@/features/reports/range";
 import { loadDashboard } from "@/features/reports/dashboard";
 import { laravelPage } from "@/lib/laravel-api";
+import { getBrand } from "@/lib/brand";
 
-export const metadata = { title: "Dashboard" };
+// A layout's title template only reaches child segments, so this page names the brand itself.
+export async function generateMetadata() {
+  const brand = await getBrand();
+  return { title: brand.isWhiteLabel ? { absolute: `Dashboard | ${brand.name}` } : "Dashboard" };
+}
 
 export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   const sp = await searchParams;

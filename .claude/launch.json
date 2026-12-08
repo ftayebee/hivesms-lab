@@ -2,6 +2,40 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "api-prodcopy",
+      "runtimeExecutable": "C:/xampp/php/php.exe",
+      "runtimeArgs": ["backend/artisan", "serve", "--host=127.0.0.1", "--port=8002"],
+      "port": 8002,
+      "env": {
+        "DB_DATABASE": "smsflow",
+        "SMS_PROVIDER": "mock",
+        "MAIL_MAILER": "log",
+        "PAYMENT_PROVIDERS": "manual",
+        "QUEUE_CONNECTION": "sync",
+        "FEATURE_DYNAMIC_SMS": "true",
+        "FEATURE_MANUAL_TOPUPS": "true",
+        "FEATURE_SENDER_CATALOG": "true",
+        "FEATURE_REPORT_IMPORT": "true",
+        "FRONTEND_URL": "http://localhost:3240"
+      }
+    },
+    {
+      "name": "web-prodcopy",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--", "--port", "3240"],
+      "port": 3240,
+      "env": {
+        "PORT": "3240",
+        "APP_URL": "http://localhost:3240",
+        "APP_NAME": "MZ SMS",
+        "LARAVEL_API_URL": "http://127.0.0.1:8002",
+        "LARAVEL_FEATURES": "all,dynamicSms,manualTopups,senderCatalog,reportImport",
+        "DATABASE_URL": "mysql://root@127.0.0.1:3306/smsflow",
+        "WORKER_IN_PROCESS": "false",
+        "SMS_PROVIDER": "mock"
+      }
+    },
+    {
       "name": "web",
       "runtimeExecutable": "npm",
       "runtimeArgs": [
@@ -23,7 +57,7 @@
     },
     {
       "name": "api-local",
-      "runtimeExecutable": "php",
+      "runtimeExecutable": "C:/xampp/php/php.exe",
       "runtimeArgs": ["backend/artisan", "serve", "--host=127.0.0.1", "--port=8001"],
       "port": 8001,
       "env": {
@@ -35,6 +69,8 @@
         "FEATURE_MANUAL_TOPUPS": "true",
         "FEATURE_SENDER_CATALOG": "true",
         "FEATURE_REPORT_IMPORT": "true",
+        "FEATURE_WHITE_LABEL": "true",
+        "WHITE_LABEL_CNAME_TARGET": "panel.smsflowbd.com",
         "FRONTEND_URL": "http://localhost:3220"
       }
     },
@@ -47,7 +83,7 @@
         "PORT": "3220",
         "APP_URL": "http://localhost:3220",
         "LARAVEL_API_URL": "http://127.0.0.1:8001",
-        "LARAVEL_FEATURES": "all,dynamicSms,manualTopups,senderCatalog,reportImport",
+        "LARAVEL_FEATURES": "all,dynamicSms,manualTopups,senderCatalog,reportImport,whiteLabel",
         "WORKER_IN_PROCESS": "false",
         "SMS_PROVIDER": "mock"
       }

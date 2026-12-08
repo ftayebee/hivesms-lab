@@ -146,6 +146,9 @@ export const PLATFORM_PERMISSIONS = {
   "admin:messages:resolve": ["SUPER_ADMIN"],
   // Import SMS delivery reports into a customer's message log; may charge their wallet (docs/24).
   "admin:reports:import": ["SUPER_ADMIN"],
+  // White-label resellers (docs/26): staff review requests; approving charges the reseller's wallet.
+  "admin:white_labels:review": ["ADMIN", "SUPER_ADMIN"],
+  "admin:white_labels:approve": ["SUPER_ADMIN"],
 } as const satisfies Record<string, PlatformRoleKey[]>;
 
 export type PlatformPermission = keyof typeof PLATFORM_PERMISSIONS;

@@ -463,7 +463,8 @@
                 "providerStatusCode": "varchar(64) NULL",
                 "providerResponse": "longtext NULL",
                 "providerRequestedAt": "datetime(3) NULL",
-                "providerRespondedAt": "datetime(3) NULL"
+                "providerRespondedAt": "datetime(3) NULL",
+                "wholesaleCost": "decimal(14,4) NULL"
             },
             "indexes": {
                 "PRIMARY": "UNIQUE(id)",
@@ -564,11 +565,13 @@
                 "requireCampaignReview": "tinyint NOT NULL",
                 "createdAt": "datetime(3) NOT NULL",
                 "updatedAt": "datetime(3) NOT NULL",
-                "deletedAt": "datetime(3) NULL"
+                "deletedAt": "datetime(3) NULL",
+                "resellerId": "char(36) NULL"
             },
             "indexes": {
                 "PRIMARY": "UNIQUE(id)",
                 "organizations_pricingPlanId_fkey": "INDEX(pricingPlanId)",
+                "organizations_resellerId_idx": "INDEX(resellerId)",
                 "organizations_slug_key": "UNIQUE(slug)",
                 "organizations_status_idx": "INDEX(status)"
             },
@@ -1032,7 +1035,7 @@
                 "walletId": "char(36) NOT NULL",
                 "organizationId": "char(36) NOT NULL",
                 "type": "enum('credit','debit') NOT NULL",
-                "reason": "enum('topup','bonus','sms_charge','refund','adjustment','sender_id_fee') NOT NULL",
+                "reason": "enum('topup','bonus','sms_charge','refund','adjustment','sender_id_fee','whitelabel_fee') NOT NULL",
                 "amount": "decimal(14,4) NOT NULL",
                 "balanceAfter": "decimal(14,4) NOT NULL",
                 "description": "text NOT NULL",
@@ -1097,6 +1100,43 @@
             "fks": {
                 "webhook_deliveries_endpointId_fkey": "endpointId -> webhooks(id) ON DELETE CASCADE ON UPDATE CASCADE"
             }
+        },
+        "white_labels": {
+            "columns": {
+                "id": "char(36) NOT NULL",
+                "organizationId": "char(36) NOT NULL",
+                "status": "enum('pending','approved','rejected','suspended','cancelled') NOT NULL",
+                "brandName": "varchar(80) NOT NULL",
+                "domain": "varchar(253) NOT NULL",
+                "domainOption": "enum('owned','purchase') NOT NULL",
+                "primaryColor": "char(7) NULL",
+                "logoPath": "varchar(500) NULL",
+                "logoContentType": "varchar(100) NULL",
+                "supportEmail": "varchar(254) NULL",
+                "supportPhone": "varchar(40) NULL",
+                "paymentInstructions": "text NULL",
+                "customerMaskingRate": "decimal(14,4) NOT NULL",
+                "customerNonMaskingRate": "decimal(14,4) NOT NULL",
+                "setupFee": "decimal(14,2) NOT NULL",
+                "domainFee": "decimal(14,2) NOT NULL",
+                "monthlyFee": "decimal(14,2) NOT NULL",
+                "paidUntil": "datetime(3) NULL",
+                "suspendedBy": "enum('billing','staff') NULL",
+                "note": "varchar(1000) NULL",
+                "reviewNote": "varchar(1000) NULL",
+                "reviewedById": "char(36) NULL",
+                "reviewedAt": "datetime(3) NULL",
+                "approvedAt": "datetime(3) NULL",
+                "createdAt": "datetime(3) NOT NULL",
+                "updatedAt": "datetime(3) NOT NULL"
+            },
+            "indexes": {
+                "PRIMARY": "UNIQUE(id)",
+                "white_labels_domain_idx": "INDEX(domain)",
+                "white_labels_organizationId_key": "UNIQUE(organizationId)",
+                "white_labels_status_idx": "INDEX(status)"
+            },
+            "fks": []
         }
     }
 }

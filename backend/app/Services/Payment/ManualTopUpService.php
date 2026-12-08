@@ -13,6 +13,7 @@ use App\Services\Platform\NotificationService;
 use App\Services\Platform\SettingsService;
 use App\Services\SenderId\DocumentStorage;
 use App\Services\Sms\SmsCostCalculator;
+use App\Services\WhiteLabel\WhiteLabelService;
 use App\Support\Dhaka;
 use App\Support\ErrorCode;
 use App\Support\Money;
@@ -63,6 +64,7 @@ class ManualTopUpService
     {
         $ctx->requirePermission('billing:manage');
         $ctx->assertActive();
+        app(WhiteLabelService::class)->assertCanTopUp($ctx->organizationId);
         $method = $this->methods->find((string) $input['paymentMethodId'], true);
         $policy = $this->settings->manualPaymentPolicy();
         $billing = $this->settings->billingPolicy();

@@ -103,6 +103,9 @@ final class Permissions
         'admin:reports:import' => ['SUPER_ADMIN'],
         // Messages whose provider outcome is unconfirmed: resolving one may refund it.
         'admin:messages:resolve' => ['SUPER_ADMIN'],
+        // White-label resellers (docs/26): staff review requests; approving charges the reseller's wallet.
+        'admin:white_labels:review' => ['ADMIN', 'SUPER_ADMIN'],
+        'admin:white_labels:approve' => ['SUPER_ADMIN'],
     ];
 
     /** @param list<string>|string $required */

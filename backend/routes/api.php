@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\V1\Admin\AdminSettingsController;
 use App\Http\Controllers\Api\V1\Admin\AdminStaffController;
 use App\Http\Controllers\Api\V1\Admin\AdminSupportController;
 use App\Http\Controllers\Api\V1\Admin\AdminUsageController;
+use App\Http\Controllers\Api\V1\Admin\AdminWhiteLabelController;
 use App\Http\Controllers\Api\V1\ApiKeys\ApiKeyController;
 use App\Http\Controllers\Api\V1\Auth\AuthController;
 use App\Http\Controllers\Api\V1\Auth\GoogleAuthController;
@@ -40,6 +41,7 @@ use App\Http\Controllers\Api\V1\Templates\TemplateController;
 use App\Http\Controllers\Api\V1\Wallet\WalletController;
 use App\Http\Controllers\Api\V1\Webhooks\PaymentWebhookController;
 use App\Http\Controllers\Api\V1\Webhooks\SmsWebhookController;
+use App\Http\Controllers\Api\V1\WhiteLabel\WhiteLabelController;
 use Illuminate\Support\Facades\Route;
 
 // --------------------------------------------------------------------------
@@ -72,6 +74,9 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::get('policies', [PublicController::class, 'policies'])->name('policies');
         Route::post('contact', [PublicController::class, 'contact'])->name('contact');
         Route::post('abuse-reports', [PublicController::class, 'abuse'])->name('abuse');
+        // White-label brand by host (docs/26): every page on a reseller domain asks; answers null when off.
+        Route::get('brand', [WhiteLabelController::class, 'brand'])->name('brand');
+        Route::get('brand/logo/{id}', [WhiteLabelController::class, 'logo'])->middleware('feature:white_label')->name('brand.logo');
     });
 
     // ─── Authentication ───
@@ -287,6 +292,20 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         });
 
         // Developers
+        // White-label reseller page (docs/26).
+        Route::prefix('white-label')->name('white-label.')->middleware('feature:white_label')->group(function (): void {
+            Route::get('/', [WhiteLabelController::class, 'show'])->middleware('tenant:billing:read')->name('show');
+            Route::get('customers', [WhiteLabelController::class, 'customers'])->middleware('tenant:billing:read')->name('customers');
+            Route::middleware(['tenant:billing:manage', 'ratelimit:dashboard_send_per_user'])->group(function (): void {
+                Route::post('/', [WhiteLabelController::class, 'store'])->name('store');
+                Route::post('cancel', [WhiteLabelController::class, 'cancel'])->name('cancel');
+                Route::post('branding', [WhiteLabelController::class, 'branding'])->name('branding');
+                Route::put('pricing', [WhiteLabelController::class, 'pricing'])->name('pricing');
+                Route::post('reactivate', [WhiteLabelController::class, 'reactivate'])->name('reactivate');
+                Route::post('customers/{id}/balance', [WhiteLabelController::class, 'adjustCustomer'])->name('customers.balance');
+            });
+        });
+
         Route::middleware('tenant:api_keys:read')->group(function (): void {
             Route::get('api-keys', [ApiKeyController::class, 'index'])->name('api-keys.index');
             Route::get('api-logs', [ApiKeyController::class, 'logs'])->name('api-logs');
@@ -456,6 +475,20 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
             Route::get('/', [AdminReportImportController::class, 'index'])->name('index');
             Route::post('preview', [AdminReportImportController::class, 'preview'])->name('preview');
             Route::post('/', [AdminReportImportController::class, 'store'])->name('store');
+        });
+
+        // White-label resellers (docs/26).
+        Route::prefix('white-labels')->name('white-labels.')->middleware('feature:white_label')->group(function (): void {
+            Route::get('fees', [AdminWhiteLabelController::class, 'fees'])->middleware('platform:admin:white_labels:review')->name('fees');
+            Route::put('fees', [AdminWhiteLabelController::class, 'saveFees'])->middleware('platform:admin:settings:manage')->name('fees.update');
+            Route::middleware('platform:admin:white_labels:review')->group(function (): void {
+                Route::get('/', [AdminWhiteLabelController::class, 'index'])->name('index');
+                Route::get('{id}', [AdminWhiteLabelController::class, 'show'])->name('show');
+                Route::post('{id}/reject', [AdminWhiteLabelController::class, 'reject'])->name('reject');
+                Route::post('{id}/suspend', [AdminWhiteLabelController::class, 'suspend'])->name('suspend');
+                Route::post('{id}/restore', [AdminWhiteLabelController::class, 'restore'])->name('restore');
+            });
+            Route::post('{id}/approve', [AdminWhiteLabelController::class, 'approve'])->middleware('platform:admin:white_labels:approve')->name('approve');
         });
 
         // Unconfirmed provider outcomes (docs/21 §6).

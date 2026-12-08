@@ -32,6 +32,7 @@ class NotificationService
         'campaign.lifecycle' => ['Campaign started, paused or resumed', 'campaigns:read', false],
         'campaign.partial' => ['Campaign finished with failed or unconfirmed messages', 'campaigns:read', true],
         'payment.topup' => ['Manual top-up request updates', 'billing:read', true],
+        'white_label.status' => ['White-label request and billing updates', 'billing:read', true],
     ];
 
     /**
@@ -43,6 +44,7 @@ class NotificationService
         'staff.payment_suspicious' => ['Suspicious payment submission', ['SUPER_ADMIN'], true],
         'staff.campaign_risk' => ['Campaign held by a risk control', ['SUPPORT', 'ADMIN', 'SUPER_ADMIN'], false],
         'staff.unconfirmed_messages' => ['Messages with an unconfirmed provider outcome', ['ADMIN', 'SUPER_ADMIN'], false],
+        'staff.white_label_request' => ['New white-label request', ['ADMIN', 'SUPER_ADMIN'], true],
     ];
 
     public function __construct(private readonly Mailer $mailer) {}

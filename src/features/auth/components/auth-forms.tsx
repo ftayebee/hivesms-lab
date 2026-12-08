@@ -9,6 +9,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { Checkbox } from "@/components/ui/menu";
 import { FormStatus, fieldError, prevValue } from "@/components/shared/form-status";
 import { useI18n } from "@/i18n/client";
+import { useBrand } from "@/components/shared/brand-context";
 import { createOrganizationAction, forgotPasswordAction, loginAction, registerAction, resetPasswordAction, verifyOtpAction } from "../actions";
 
 export function LoginForm({ next }: { next?: string }) {
@@ -46,6 +47,7 @@ export function LoginForm({ next }: { next?: string }) {
 
 export function RegisterForm() {
   const { t } = useI18n();
+  const brand = useBrand();
   const [state, action, pending] = useActionState(registerAction, null);
   return (
     <form action={action} className="grid gap-5 sm:grid-cols-2" noValidate>
@@ -73,17 +75,22 @@ export function RegisterForm() {
       <div className="sm:col-span-2">
         <label className="flex items-start gap-2.5 text-sm leading-relaxed">
           <Checkbox name="acceptTerms" className="mt-0.5" aria-describedby={fieldError(state, "acceptTerms") ? "terms-error" : undefined} />
-          <span>
-            I agree to the{" "}
-            <Link href="/terms" target="_blank" className="font-medium text-primary hover:underline">
-              Terms and Conditions
-            </Link>{" "}
-            and{" "}
-            <Link href="/privacy" target="_blank" className="font-medium text-primary hover:underline">
-              Privacy Policy
-            </Link>
-            , and I will only message people who agreed to hear from us.
-          </span>
+          {brand?.isWhiteLabel ? (
+            // A reseller's domain serves no legal pages of ours (docs/26): the reseller's own terms apply.
+            <span>I agree to the terms of {brand.name}, and I will only message people who agreed to hear from us.</span>
+          ) : (
+            <span>
+              I agree to the{" "}
+              <Link href="/terms" target="_blank" className="font-medium text-primary hover:underline">
+                Terms and Conditions
+              </Link>{" "}
+              and{" "}
+              <Link href="/privacy" target="_blank" className="font-medium text-primary hover:underline">
+                Privacy Policy
+              </Link>
+              , and I will only message people who agreed to hear from us.
+            </span>
+          )}
         </label>
         {fieldError(state, "acceptTerms") && (
           <p id="terms-error" role="alert" className="mt-2 text-xs font-medium text-destructive">

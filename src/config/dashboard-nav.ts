@@ -15,7 +15,8 @@ export type NavIconName =
   | "Receipt"
   | "Users"
   | "LifeBuoy"
-  | "Settings";
+  | "Settings"
+  | "Globe";
 
 export interface DashboardNavItem {
   key: keyof Messages["dashboardNav"];
@@ -23,7 +24,7 @@ export interface DashboardNavItem {
   icon: NavIconName;
   permission?: Permission;
   /** Shown only when this opt-in module is enabled (LARAVEL_FEATURES, docs/23). */
-  feature?: "dynamicSms" | "manualTopups" | "senderCatalog";
+  feature?: "dynamicSms" | "manualTopups" | "senderCatalog" | "whiteLabel";
 }
 
 export const dashboardNav: { section?: keyof Messages["dashboardNav"]; items: DashboardNavItem[] }[] = [
@@ -53,6 +54,7 @@ export const dashboardNav: { section?: keyof Messages["dashboardNav"]; items: Da
     items: [
       { key: "wallet", href: "/dashboard/wallet", icon: "Wallet", permission: "billing:read" },
       { key: "transactions", href: "/dashboard/transactions", icon: "Receipt", permission: "billing:read" },
+      { key: "whiteLabel", href: "/dashboard/white-label", icon: "Globe", permission: "billing:read", feature: "whiteLabel" },
     ],
   },
   {

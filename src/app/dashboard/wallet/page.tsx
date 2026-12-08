@@ -15,6 +15,7 @@ import { CancelPaymentButton, ThresholdForm } from "@/features/wallet/components
 import { laravelEnabled } from "@/lib/laravel/flags";
 import { customerMethods, customerRequests } from "@/features/manual-topups/laravel";
 import { ManualTopUp } from "@/features/manual-topups/components/manual-topup";
+import { whiteLabelOverview } from "@/features/white-label/laravel";
 
 export const metadata = { title: "Wallet" };
 
@@ -25,7 +26,9 @@ export default async function WalletPage() {
   const canManage = can(ctx, "billing:manage");
   const { summary, policy, packages, providers, payments, invoices } = await laravelPage(() => loadWalletPage(ctx, canManage));
   // Manual receiving accounts (docs/22): opt-in module, Laravel only.
-  const manual = laravelEnabled("manualTopups") ? await laravelPage(() => Promise.all([customerMethods(), customerRequests()])) : null;
+  // A white-label reseller's customer (docs/26) pays the reseller, never through our payment methods.
+  const reseller = laravelEnabled("whiteLabel") ? (await laravelPage(() => whiteLabelOverview())).reseller : null;
+  const manual = laravelEnabled("manualTopups") && !reseller ? await laravelPage(() => Promise.all([customerMethods(), customerRequests()])) : null;
 
   return (
     <>
@@ -62,7 +65,24 @@ export default async function WalletPage() {
           </Card>
         </div>
 
-        {canManage ? (
+        {reseller ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>Add balance</CardTitle>
+              <CardDescription>Your balance is managed by {reseller.brandName}. Pay them, and they add the balance to your account.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              {reseller.paymentInstructions && <p className="whitespace-pre-line rounded-lg border border-border bg-surface/60 p-4">{reseller.paymentInstructions}</p>}
+              {(reseller.supportEmail || reseller.supportPhone) && (
+                <p className="text-muted-foreground">
+                  Questions? {reseller.supportEmail && <a href={`mailto:${reseller.supportEmail}`} className="font-medium text-primary hover:underline">{reseller.supportEmail}</a>}
+                  {reseller.supportEmail && reseller.supportPhone && " · "}
+                  {reseller.supportPhone}
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        ) : canManage ? (
           <Card>
             <CardHeader>
               <CardTitle>Add balance</CardTitle>

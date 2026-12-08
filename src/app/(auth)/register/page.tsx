@@ -8,13 +8,16 @@ import { Alert } from "@/components/ui/misc";
 import { getSession } from "@/lib/auth/session";
 import { getT } from "@/i18n/server";
 import { pageMetadata } from "@/lib/seo";
+import { getBrand } from "@/lib/brand";
 
-export const metadata = pageMetadata({ title: "Create an account", description: "Create an MZ SMS account to send SMS in Bangladesh from a dashboard or the API.", path: "/register" });
+export const metadata = pageMetadata({ title: "Create an account", description: "Create an SMSFLOW BD account to send SMS in Bangladesh from a dashboard or the API.", path: "/register" });
 
 export default async function RegisterPage() {
   if (await getSession()) redirect("/dashboard");
   const { t } = await getT();
-  const google = await googleProvider();
+  const brand = await getBrand();
+  // Google sign-in is registered for the platform's own domain only.
+  const google = brand.isWhiteLabel ? null : await googleProvider();
   return (
     <>
       <h1 className="text-2xl font-semibold tracking-tight">{t.auth.registerTitle}</h1>
@@ -28,10 +31,16 @@ export default async function RegisterPage() {
         ) : (
           <Alert tone="info" title="Registration is by invitation">
             New accounts are currently opened by our sales team.{" "}
-            <Link href="/contact" className="font-medium text-primary hover:underline">
-              Contact us
-            </Link>{" "}
-            to get started.
+            {brand.isWhiteLabel ? (
+              <>Contact {brand.supportEmail || brand.name} to get started.</>
+            ) : (
+              <>
+                <Link href="/contact" className="font-medium text-primary hover:underline">
+                  Contact us
+                </Link>{" "}
+                to get started.
+              </>
+            )}
           </Alert>
         )}
       </div>

@@ -1,12 +1,15 @@
+"use client";
+
 import { cn } from "@/lib/utils";
 import { siteConfig } from "@/config/site";
+import { useBrand } from "@/components/shared/brand-context";
 
 /**
- * MZ SMS brand mark: a rounded message tile carrying the "MZ" monogram, with a small accent dot
- * for the message tail. A simple geometric mark so it can be swapped for a real logo file without
- * layout changes.
+ * SMSFLOW BD brand mark: a rounded message tile carrying the "SF" monogram, with a small accent dot
+ * for the message tail. On a white-label domain (docs/26) the reseller's logo or name is shown
+ * instead, read from the BrandProvider of the layout.
  */
-export function LogoMark({ className }: { className?: string }) {
+export function LogoMark({ className, initials = "SF" }: { className?: string; initials?: string }) {
   return (
     <svg viewBox="0 0 32 32" className={cn("size-7", className)} aria-hidden>
       <rect width="32" height="32" rx="8" fill="var(--primary)" />
@@ -20,21 +23,42 @@ export function LogoMark({ className }: { className?: string }) {
         letterSpacing="-0.4"
         fill="var(--primary-foreground)"
       >
-        MZ
+        {initials}
       </text>
       <circle cx="25.5" cy="25.5" r="2.4" fill="var(--accent)" />
     </svg>
   );
 }
 
+function initialsOf(name: string): string {
+  const words = name.replace(/[^\p{L}\p{N} ]/gu, " ").split(/\s+/).filter(Boolean);
+  return ((words[0]?.[0] ?? "") + (words[1]?.[0] ?? words[0]?.[1] ?? "")).toUpperCase() || "SM";
+}
+
 export function Logo({ className, withText = true }: { className?: string; withText?: boolean }) {
+  const brand = useBrand();
+
+  if (brand?.isWhiteLabel) {
+    return (
+      <span className={cn("inline-flex items-center gap-2", className)} aria-label={withText ? undefined : brand.name}>
+        {brand.logoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- reseller logos are served by the API, any size
+          <img src={brand.logoUrl} alt={withText ? "" : brand.name} className="h-8 w-auto max-w-40 object-contain" />
+        ) : (
+          <LogoMark initials={initialsOf(brand.name)} />
+        )}
+        {withText && !brand.logoUrl && <span className="text-[15px] font-semibold tracking-tight">{brand.name}</span>}
+      </span>
+    );
+  }
+
   return (
     <span className={cn("inline-flex items-center gap-2", className)} aria-label={withText ? undefined : siteConfig.name}>
       <LogoMark />
       {withText && (
         <span className="text-[15px] font-semibold tracking-tight">
-          MZ
-          <span className="ml-1 rounded bg-accent-soft px-1 py-px text-[11px] font-semibold text-accent">SMS</span>
+          SMSFLOW
+          <span className="ml-1 rounded bg-accent-soft px-1 py-px text-[11px] font-semibold text-accent">BD</span>
         </span>
       )}
     </span>
