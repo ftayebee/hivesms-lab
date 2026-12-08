@@ -123,7 +123,8 @@ Artisan::command('app:deploy-check', function () {
         $check('database connection', true, DB::selectOne('SELECT VERSION() v')->v.' / '.DB::connection()->getDatabaseName());
         $tables = array_column(DB::select('SELECT TABLE_NAME t FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()'), 't');
         $app = array_diff($tables, SchemaInspector::LARAVEL_TABLES);
-        $check('42 application tables', count($app) === 42, count($app).' found');
+        // 42 baseline tables plus those later migrations add; `app:schema-check` compares them exactly.
+        $check('application tables (42 baseline + later)', count($app) >= 42, count($app).' found');
         $missing = array_diff(['migrations', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs'], $tables);
         $check('Laravel tables', $missing ? 'warn' : true, $missing ? 'missing: '.implode(', ', $missing).' (created by `migrate`, additive only)' : 'present');
         $check('existing data readable', true, DB::table('users')->count().' users, '.DB::table('organizations')->count().' organizations');
