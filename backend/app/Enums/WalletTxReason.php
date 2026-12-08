@@ -11,4 +11,5 @@ enum WalletTxReason: string
     case REFUND = 'REFUND';
     case ADJUSTMENT = 'ADJUSTMENT';
     case SENDER_ID_FEE = 'SENDER_ID_FEE';
+    case WHITELABEL_FEE = 'WHITELABEL_FEE';
 }

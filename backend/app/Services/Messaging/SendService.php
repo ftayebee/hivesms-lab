@@ -12,6 +12,7 @@ use App\Services\Sms\MessageSegmentCalculator;
 use App\Services\Sms\SmsCostCalculator;
 use App\Services\Sms\SmsProviderManager;
 use App\Services\Wallet\WalletService;
+use App\Services\WhiteLabel\ResellerBilling;
 use App\Support\Dhaka;
 use App\Support\ErrorCode;
 use App\Support\Money;
@@ -216,7 +217,7 @@ class SendService
         }
 
         $batchId = (string) Str::uuid();
-        DB::transaction(function () use ($ctx, $rows, $total, $batchId) {
+        DB::transaction(function () use ($ctx, &$rows, $total, $batchId) {
             $this->wallet->lock($ctx->organizationId);
             $this->compliance->assertWithinSendingLimits($ctx->organizationId, count($rows));
             $this->wallet->debit([
@@ -228,6 +229,8 @@ class SendService
                 'referenceId' => $batchId,
                 'createdById' => $ctx->userId,
             ]);
+            // A white-label reseller's customer: the reseller pays our price for the same messages (docs/26).
+            app(ResellerBilling::class)->charge($ctx->organizationId, $rows, 'send_batch', $batchId, count($rows) === 1 ? '1 SMS' : count($rows).' SMS', $ctx->userId);
             foreach (array_chunk($rows, 500) as $chunk) {
                 DB::table('messages')->insert($chunk);
             }

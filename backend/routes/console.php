@@ -7,6 +7,7 @@ use App\Services\Admin\StaffService;
 use App\Services\Auth\OrganizationProvisioner;
 use App\Services\Messaging\WorkerService;
 use App\Services\Platform\SchemaInspector;
+use App\Services\WhiteLabel\WhiteLabelService;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -28,6 +29,11 @@ Artisan::command('sms:work {--budget=}', function (WorkerService $worker) {
     $summary = $worker->tick(budgetSeconds: $budget);
     $this->line(json_encode($summary));
 })->purpose('One worker cycle: launch due campaigns, send queued SMS, poll delivery, finalise campaigns, deliver customer webhooks');
+
+Artisan::command('white-label:bill', function (WhiteLabelService $wl) {
+    $r = $wl->billDue();
+    $this->info("White-label monthly fees: {$r['charged']} charged, {$r['suspended']} suspended for non-payment.");
+})->purpose('Charge white-label monthly fees that are due');
 
 Artisan::command('app:housekeeping', function (WorkerService $worker) {
     $this->line(json_encode($worker->housekeeping()));
@@ -152,6 +158,11 @@ if (config('smsflow.queue_worker_via_scheduler')) {
 
 Schedule::command('app:housekeeping')->everyTenMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('queue:prune-failed --hours=720')->daily();
+
+// White-label monthly fees (docs/26): charge each reseller whose paid month ended; suspend if unpaid.
+if (config('smsflow.features.white_label')) {
+    Schedule::command('white-label:bill')->hourly()->withoutOverlapping()->onOneServer();
+}
 
 /*
 |--------------------------------------------------------------------------

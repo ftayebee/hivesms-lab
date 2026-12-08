@@ -37,6 +37,10 @@ return [
         'dynamic_sms' => env('FEATURE_DYNAMIC_SMS', false),
         'manual_topups' => env('FEATURE_MANUAL_TOPUPS', false),
         'sender_catalog' => env('FEATURE_SENDER_CATALOG', false),
+        // Super admins import SMS delivery reports (CSV) into a customer's message log (docs/24).
+        'report_import' => env('FEATURE_REPORT_IMPORT', false),
+        // Resellers run the panel on their own domain and brand (docs/26-white-label.md).
+        'white_label' => env('FEATURE_WHITE_LABEL', false),
     ],
 
     'sessions' => [
@@ -164,9 +168,19 @@ return [
         'disk' => env('DOCUMENTS_DISK', 'local'),
     ],
 
+    // White-label resellers (docs/26-white-label.md). Fees are defaults; Admin → White labels overrides them.
+    'white_label' => [
+        'setup_fee' => env('WHITE_LABEL_SETUP_FEE', '5000'),
+        'monthly_fee' => env('WHITE_LABEL_MONTHLY_FEE', '1000'),
+        'domain_fee' => env('WHITE_LABEL_DOMAIN_FEE', '1500'),
+        // What a reseller points their domain at: a hostname for a CNAME and/or our server IP for an A record.
+        'dns_cname' => env('WHITE_LABEL_CNAME_TARGET', ''),
+        'dns_ip' => env('WHITE_LABEL_A_RECORD_IP', ''),
+    ],
+
     'site' => [
-        'name' => env('APP_NAME', 'SMSFlow BD'),
-        'legal_name' => env('SITE_LEGAL_NAME', 'SMSFlow BD (operating company name - configure)'),
+        'name' => env('APP_NAME', 'SMSFLOW BD'),
+        'legal_name' => env('SITE_LEGAL_NAME', 'SMSFLOW BD (operating company name - configure)'),
         'address' => env('SITE_ADDRESS', 'Company address, Dhaka, Bangladesh (configure)'),
         'support_email' => env('SITE_SUPPORT_EMAIL', 'support@example.com'),
         'sales_email' => env('SITE_SALES_EMAIL', 'sales@example.com'),

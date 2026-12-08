@@ -12,12 +12,14 @@ import { can } from "@/lib/auth/context";
 import { formatDate, formatRelative } from "@/lib/format";
 import { jsonStringArray } from "@/lib/utils";
 import { siteConfig } from "@/config/site";
+import { getBrand } from "@/lib/brand";
 import { listApiKeys } from "@/features/developers/service";
 import { CreateApiKeyDialog, RevokeKeyButton } from "@/features/developers/components/api-key-ui";
 
 export const metadata = { title: "API keys" };
 
 export default async function ApiKeysPage() {
+  const brand = await getBrand();
   const { ctx, allowed } = await tenantWithPermission("api_keys:read");
   if (!allowed) return <PermissionDenied permission="api_keys:read" />;
   const keys = await listApiKeys(ctx);
@@ -31,11 +33,14 @@ export default async function ApiKeysPage() {
         description="Send SMS from your own systems with the REST API."
         actions={
           <>
-            <Button asChild variant="secondary">
-              <Link href="/docs/quick-start" target="_blank">
-                <BookOpen /> Quick start
-              </Link>
-            </Button>
+            {/* Our docs are not served on a reseller's domain (docs/26). */}
+            {!brand.isWhiteLabel && (
+              <Button asChild variant="secondary">
+                <Link href="/docs/quick-start" target="_blank">
+                  <BookOpen /> Quick start
+                </Link>
+              </Button>
+            )}
             {canManage && <CreateApiKeyDialog />}
           </>
         }

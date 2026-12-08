@@ -7,15 +7,19 @@ import { Alert } from "@/components/ui/misc";
 import { getSession } from "@/lib/auth/session";
 import { getT } from "@/i18n/server";
 import { pageMetadata } from "@/lib/seo";
+import { getBrand } from "@/lib/brand";
+import { siteConfig } from "@/config/site";
 
-export const metadata = pageMetadata({ title: "Log in", description: "Sign in to your SMSFlow BD account.", path: "/login" });
+export const metadata = pageMetadata({ title: "Log in", description: "Sign in to your SMSFLOW BD account.", path: "/login" });
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const sp = await searchParams;
   if (await getSession()) redirect("/dashboard");
   const { t } = await getT();
   const next = typeof sp.next === "string" ? sp.next : undefined;
-  const google = await googleProvider();
+  const brand = await getBrand();
+  // Google sign-in is registered for the platform's own domain only.
+  const google = brand.isWhiteLabel ? null : await googleProvider();
   const googleError = typeof sp.google === "string" && Object.hasOwn(GOOGLE_ERRORS, sp.google) ? GOOGLE_ERRORS[sp.google as keyof typeof GOOGLE_ERRORS] : null;
   return (
     <>
@@ -36,7 +40,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         <LoginForm next={next} />
       </div>
       <p className="mt-8 text-center text-sm text-muted-foreground">
-        {t.auth.noAccount}{" "}
+        {t.auth.noAccount.replace(siteConfig.name, brand.name)}{" "}
         <Link href="/register" className="font-medium text-primary hover:underline">
           {t.auth.createAccount}
         </Link>

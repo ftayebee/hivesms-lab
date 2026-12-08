@@ -66,6 +66,18 @@ class Organization extends BaseModel
         return $this->belongsTo(PricingPlan::class, 'pricingPlanId');
     }
 
+    /** The white-label reseller this customer signed up under (docs/26), if any. */
+    public function reseller(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class, 'resellerId');
+    }
+
+    /** This organization's own white-label request/brand, when it is a reseller. */
+    public function whiteLabel(): HasOne
+    {
+        return $this->hasOne(WhiteLabel::class, 'organizationId');
+    }
+
     public function members(): HasMany
     {
         return $this->hasMany(OrganizationMember::class, 'organizationId');

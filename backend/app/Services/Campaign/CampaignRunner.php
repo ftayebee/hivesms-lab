@@ -19,6 +19,7 @@ use App\Services\Sms\MessageSegmentCalculator;
 use App\Services\Sms\SmsCostCalculator;
 use App\Services\Sms\SmsProviderManager;
 use App\Services\Wallet\WalletService;
+use App\Services\WhiteLabel\ResellerBilling;
 use App\Support\ErrorCode;
 use App\Support\Money;
 use App\Support\Phone;
@@ -229,7 +230,7 @@ class CampaignRunner
                 throw new AppException(ErrorCode::VALIDATION_ERROR, 'No eligible recipients (all were invalid, blocked or opted out).');
             }
 
-            DB::transaction(function () use ($org, $campaign, $campaignId, $messageRows, $recipientRows, $total) {
+            DB::transaction(function () use ($org, $campaign, $campaignId, &$messageRows, $recipientRows, $total) {
                 $this->wallet->lock($org->id);
                 $this->compliance->assertWithinSendingLimits($org->id, count($messageRows));
                 $this->wallet->debit([
@@ -241,6 +242,7 @@ class CampaignRunner
                     'referenceId' => $campaignId,
                     'createdById' => $campaign->createdById,
                 ]);
+                app(ResellerBilling::class)->charge($org->id, $messageRows, 'campaign', $campaignId, "campaign \"{$campaign->name}\" (".count($messageRows).' SMS)', $campaign->createdById);
                 foreach (array_chunk($messageRows, 1000) as $chunk) {
                     DB::table('messages')->insert($chunk);
                 }

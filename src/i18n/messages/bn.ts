@@ -91,6 +91,7 @@ export const bn: DeepPartial<Messages> = {
     reports: "রিপোর্ট",
     wallet: "ওয়ালেট",
     transactions: "লেনদেন",
+    whiteLabel: "হোয়াইট লেবেল",
     team: "টিম",
     support: "সাপোর্ট",
     settings: "সেটিংস",

@@ -23,6 +23,7 @@ import {
   Receipt,
   Send,
   FileSpreadsheet,
+  Globe,
   Settings,
   Shield,
   User,
@@ -36,6 +37,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Avatar } from "@/components/ui/misc";
 import { dashboardNav, type NavIconName } from "@/config/dashboard-nav";
 import { useI18n } from "@/i18n/client";
+import { useBrand } from "@/components/shared/brand-context";
 import { LOCALE_LABELS, LOCALES } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useCloseOnNavigate } from "@/hooks/use-close-on-navigate";
@@ -56,6 +58,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   Users,
   LifeBuoy,
   Settings,
+  Globe,
 };
 
 export interface ShellProps {
@@ -146,6 +149,7 @@ export function DashboardShell({ user, organization, organizations, permissions,
   const [open, setOpen] = useCloseOnNavigate();
   const router = useRouter();
   const { locale, t } = useI18n();
+  const brand = useBrand();
   const [, start] = useTransition();
 
   const sidebar = (onNavigate?: () => void) => (
@@ -237,11 +241,14 @@ export function DashboardShell({ user, organization, organizations, permissions,
                     <User /> Profile and security
                   </Link>
                 </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link href="/docs" target="_blank">
-                    <Code2 /> API documentation
-                  </Link>
-                </DropdownMenuItem>
+                {/* A reseller's domain does not serve our docs (docs/26). */}
+                {!brand?.isWhiteLabel && (
+                  <DropdownMenuItem asChild>
+                    <Link href="/docs" target="_blank">
+                      <Code2 /> API documentation
+                    </Link>
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => start(() => logoutAction())}>
                   <LogOut /> {t.common.signOut}

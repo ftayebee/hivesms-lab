@@ -24,6 +24,7 @@ class RegisterRequest extends ApiRequest
             'password' => ['required', ...PasswordHasher::rules()],
             'confirmPassword' => ['required', 'same:password'],
             'acceptTerms' => ['accepted'],
+            'brandHost' => ['nullable', 'string', 'max:253'],
         ];
     }
 
@@ -38,7 +39,7 @@ class RegisterRequest extends ApiRequest
         ];
     }
 
-    /** @return array{name: string, company: string, email: string, phone: string, password: string} */
+    /** @return array{name: string, company: string, email: string, phone: string, password: string, brandHost: ?string} */
     public function payload(): array
     {
         return [
@@ -47,6 +48,8 @@ class RegisterRequest extends ApiRequest
             'email' => $this->input('email'),
             'phone' => Phone::normalize($this->input('phone')),
             'password' => (string) $this->input('password'),
+            // The host the visitor signed up on: a white-label domain makes them that reseller's customer.
+            'brandHost' => is_string($this->input('brandHost')) ? $this->input('brandHost') : null,
         ];
     }
 }

@@ -15,6 +15,7 @@ use App\Services\Payment\PaymentService;
 use App\Services\Platform\AuditLogger;
 use App\Services\Platform\SettingsService;
 use App\Services\Sms\SmsCostCalculator;
+use App\Services\WhiteLabel\WhiteLabelService;
 use App\Support\Csv;
 use App\Support\DateRange;
 use App\Support\ErrorCode;
@@ -74,6 +75,7 @@ class BillingService
     {
         $ctx->requirePermission('billing:manage');
         $ctx->assertActive();
+        app(WhiteLabelService::class)->assertCanTopUp($ctx->organizationId);
         $provider = $this->providers->provider($providerKey);
         if (! $provider) {
             throw new AppException(ErrorCode::VALIDATION_ERROR, 'That payment method is not available.', ['field' => 'provider']);

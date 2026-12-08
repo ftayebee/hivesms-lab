@@ -12,6 +12,7 @@ use App\Services\Platform\RateLimiter;
 use App\Services\Sms\MessageSegmentCalculator;
 use App\Services\Sms\SendSmsInput;
 use App\Services\Sms\SmsProviderManager;
+use App\Services\WhiteLabel\WhiteLabelService;
 use App\Support\Crypto;
 use App\Support\ErrorCode;
 use App\Support\Phone;
@@ -90,6 +91,9 @@ class AuthService
                     'passwordHash' => $passwordHash,
                 ]);
                 $org = $this->provisioner->createOrganizationWithOwner($input['company'], $user->id)['organization'];
+                if (config('smsflow.features.white_label') && ! empty($input['brandHost'])) {
+                    app(WhiteLabelService::class)->attachSignup($org, $input['brandHost']);
+                }
                 $this->audit->log('auth.register', ['type' => 'USER', 'userId' => $user->id], $org->id, ip: $ip, userAgent: $userAgent);
 
                 return [$user, $org];

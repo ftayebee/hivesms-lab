@@ -6,6 +6,7 @@ import { z } from "zod";
 import { actionError, formToObject, type ActionResult } from "@/lib/action-result";
 import { endSession, getRequestMeta, getSession, requireSession, startLaravelSession, startSession, switchOrganization } from "@/lib/auth/session";
 import { laravel } from "@/lib/laravel-api";
+import { requestHost } from "@/lib/brand";
 import { laravelEnabled } from "@/lib/laravel/flags";
 import type { LaravelIssuedSession } from "@/lib/laravel/session";
 import { defaultOrganizationFor } from "@/lib/auth/session-store";
@@ -63,7 +64,8 @@ export async function registerAction(_prev: unknown, formData: FormData): Promis
     const input = registerSchema.parse({ ...raw, acceptTerms: raw.acceptTerms === true });
     if (laravelEnabled("auth")) {
       // Laravel creates user + organization + wallet, sends the verification email and signs in.
-      const { data } = await laravel.post<LaravelIssuedSession>("auth/register", input, { auth: false });
+      // brandHost: signing up on a white-label domain makes the account that reseller's customer (docs/26).
+      const { data } = await laravel.post<LaravelIssuedSession>("auth/register", { ...input, brandHost: await requestHost() }, { auth: false });
       await startLaravelSession(data);
       redirect("/dashboard?welcome=1");
     }

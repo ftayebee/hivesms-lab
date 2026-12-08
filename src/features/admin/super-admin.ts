@@ -48,7 +48,7 @@ export interface FinanceSummary {
   liability: { balance: string; wallets: number; funded: number };
   receipts: { count: number; net: string; vat: string; gross: string; bonusCredit: string };
   paymentRefunds: { count: number; amount: string };
-  usage: { smsCharges: string; smsRefunds: string; senderIdFees: string; revenue: string };
+  usage: { smsCharges: string; smsRefunds: string; senderIdFees: string; whiteLabelFees?: string; revenue: string };
   adjustments: { credit: string; debit: string; count: number };
   pendingManualPayments: number;
   providerCost: MarginTotals;
