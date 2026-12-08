@@ -8,7 +8,9 @@ import { Alert } from "@/components/ui/misc";
 import { balanceSamples, bulkSmsSamples, errorResponseJson, sendSmsRequestJson, sendSmsResponseJson, sendSmsSamples, statusSamples, webhookPayloadJson, webhookVerifySamples } from "@/content/api-samples";
 import { errorCodeList, publicEndpoints } from "@/content/api-reference";
 import { siteConfig } from "@/config/site";
-import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
+import { AnswerBox, PromoStrip } from "@/components/marketing/promo";
+import { img } from "@/content/marketing-images";
+import { breadcrumbJsonLd, pageMetadata, serviceJsonLd } from "@/lib/seo";
 
 export const metadata = pageMetadata({
   title: "SMS API for developers",
@@ -24,25 +26,36 @@ export default function SmsApiPage() {
   return (
     <>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "SMS API", path: "/sms-api" }])} />
-      <section className="relative overflow-hidden border-b border-border bg-code text-code-foreground">
-        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(50%_60%_at_85%_10%,rgb(44_199_184/0.18),transparent_70%)]" />
-        <Container className="relative grid gap-12 py-16 md:py-20 lg:grid-cols-[1fr_1.1fr] lg:items-center [&>*]:min-w-0">
+      <section data-dark-hero className="mk-dark relative -mt-[4.5rem] overflow-hidden pt-[4.5rem]">
+        <div aria-hidden className="mk-grid pointer-events-none absolute inset-0" />
+        <Container className="relative grid gap-12 py-20 md:py-24 lg:grid-cols-[1fr_1.1fr] lg:items-center [&>*]:min-w-0">
           <div>
-            <p className="mb-4 text-sm font-semibold text-[#2cc7b8]">SMS API v1</p>
-            <h1 className="text-4xl font-semibold tracking-tight text-balance md:text-5xl">An SMS API that behaves the way you expect</h1>
-            <p className="mt-5 max-w-xl text-lg leading-relaxed text-code-foreground/75">JSON over HTTPS, Bearer API keys, idempotent sends, signed webhooks and consistent errors. Integrate from any language in an afternoon.</p>
+            <p className="mk-eyebrow mb-5 border border-white/15 bg-white/5 text-white/80"><span className="ml-2 size-1.5 rounded-full bg-[var(--mk-teal)]" aria-hidden />SMS API v1</p>
+            <h1 className="text-4xl font-semibold tracking-[-0.03em] text-balance md:text-[3.5rem] md:leading-[1.05]">An SMS API that <span className="mk-text-flow">behaves as expected.</span></h1>
+            <p className="mt-5 max-w-xl text-lg leading-relaxed text-white/80">JSON over HTTPS. Integrate from any language in an afternoon.</p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Button asChild size="lg" className="bg-white text-[#0e1a36] hover:bg-white/90">
+              <Button asChild size="lg" className="mk-btn h-12 rounded-full px-6">
                 <Link href="/register">Get an API key</Link>
               </Button>
-              <Button asChild size="lg" variant="outline" className="border-white/25 text-code-foreground hover:bg-white/10">
+              <Button asChild size="lg" variant="outline" className="h-12 rounded-full border-white/20 bg-white/5 px-6 text-white hover:bg-white/10">
                 <Link href="/docs">Read the documentation</Link>
               </Button>
             </div>
           </div>
-          <ApiCodeBlock samples={sendSmsSamples} title="Send SMS" className="border-white/10" />
+          <ApiCodeBlock samples={sendSmsSamples} title="Send SMS" className="rounded-2xl border-white/10 shadow-2xl" />
         </Container>
       </section>
+      <JsonLd data={serviceJsonLd({ name: "SMS API for Bangladesh", serviceType: "SMS API", description: "REST SMS API with scoped keys, idempotent sends and signed delivery webhooks.", path: "/sms-api" })} />
+
+      <PromoStrip cta={{ label: "Get an API key", href: "/register" }} />
+
+      <AnswerBox
+        id="answer-h"
+        question="What is an SMS API?"
+        answer="An SMS API lets your software send text messages with one HTTPS request. Use it for OTPs, alerts and notifications, and get each message's delivery status back automatically."
+        facts={["One POST request to send", "Scoped, hashed API keys", "Idempotency-Key for safe retries", "HMAC-signed webhooks"]}
+        image={img.developer}
+      />
 
       <Section labelledBy="overview-h">
         <div className="grid gap-10 lg:grid-cols-[1fr_1.3fr]">

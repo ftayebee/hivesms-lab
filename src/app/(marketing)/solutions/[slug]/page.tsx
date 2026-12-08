@@ -3,7 +3,10 @@ import { notFound } from "next/navigation";
 import { CtaBand, JsonLd, PageHero, Section, SectionHeading } from "@/components/marketing/blocks";
 import { Badge } from "@/components/ui/badge";
 import { solutions } from "@/content/marketing";
-import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
+import { PromoStrip } from "@/components/marketing/promo";
+import { img } from "@/content/marketing-images";
+import { solutionImage } from "@/content/marketing-images";
+import { breadcrumbJsonLd, pageMetadata, serviceJsonLd } from "@/lib/seo";
 
 export function generateStaticParams() {
   return solutions.map((s) => ({ slug: s.slug }));
@@ -27,15 +30,17 @@ export default async function SolutionPage({ params }: PageProps<"/solutions/[sl
   return (
     <>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Solutions", path: "/solutions" }, { name: s.name, path: `/solutions/${s.slug}` }])} />
-      <PageHero eyebrow={s.name} title={s.title} description={s.summary} primary={{ label: "Get started", href: "/register" }} secondary={{ label: "Talk to sales", href: "/contact" }} />
+      <JsonLd data={serviceJsonLd({ name: `SMS for ${s.name} in Bangladesh`, serviceType: "Business SMS", description: s.summary, path: `/solutions/${s.slug}` })} />
+      <PageHero eyebrow={s.name} title={s.title} description={s.summary} primary={{ label: "Get started", href: "/register" }} secondary={{ label: "Talk to sales", href: "/contact" }} image={img[solutionImage[s.slug] ?? "team"]} />
+      <PromoStrip />
       <Section labelledBy="uc-h">
-        <SectionHeading id="uc-h" title="Common use cases" description="Example messages are illustrative. Adapt them to your brand and keep promotional messages to opted-in contacts." />
+        <SectionHeading id="uc-h" title="Common use cases" description="Copy these, add your brand, and send." />
         <ul className="mt-10 grid gap-4 md:grid-cols-2">
           {s.useCases.map((u) => (
-            <li key={u.title} className="rounded-lg border border-border bg-card p-5">
-              <h3 className="text-[15px] font-semibold">{u.title}</h3>
-              <p className="mt-1.5 text-sm text-muted-foreground">{u.body}</p>
-              <p className="mt-4 rounded-md border border-border bg-surface px-3 py-2.5 font-bangla text-sm">{u.example}</p>
+            <li key={u.title} className="rounded-2xl border border-border bg-card p-6 shadow-xs">
+              <h3 className="text-lg font-semibold">{u.title}</h3>
+              <p className="mt-1.5 text-[15px] text-muted-foreground">{u.body}</p>
+              <p className="mt-4 rounded-xl border border-border bg-surface px-4 py-3 font-bangla text-[15px]">{u.example}</p>
             </li>
           ))}
         </ul>
@@ -68,7 +73,7 @@ export default async function SolutionPage({ params }: PageProps<"/solutions/[sl
         <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {others.map((o) => (
             <li key={o.slug}>
-              <Link href={`/solutions/${o.slug}`} className="block rounded-lg border border-border bg-card p-4 text-sm font-medium hover:border-primary/40 hover:text-primary">
+              <Link href={`/solutions/${o.slug}`} className="block rounded-2xl border border-border bg-card p-4 text-[15px] font-medium shadow-xs hover:border-primary/40 hover:text-primary">
                 {o.name}
               </Link>
             </li>

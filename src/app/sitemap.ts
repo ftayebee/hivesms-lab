@@ -26,8 +26,21 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ["/register", 0.5, "yearly"],
     ["/login", 0.3, "yearly"],
   ];
+  // Photos shown on each page, so image search can index them.
+  const photos: Record<string, string[]> = {
+    "/": ["entrepreneur", "panel", "reseller", "rider", "team"],
+    "/bulk-sms": ["entrepreneur"],
+    "/transactional-sms": ["otp"],
+    "/promotional-sms": ["eid"],
+    "/sms-api": ["developer"],
+    "/features": ["panel"],
+    "/about": ["team"],
+    "/contact": ["support"],
+    "/solutions": ["rider"],
+  };
+  const images = (p: string) => photos[p]?.map((n) => `${base}/images/marketing/smsflow-${n}.webp`);
   return [
-    ...pages.map(([p, priority, changeFrequency]) => ({ url: `${base}${p}`, lastModified: now, changeFrequency, priority })),
+    ...pages.map(([p, priority, changeFrequency]) => ({ url: `${base}${p}`, lastModified: now, changeFrequency, priority, images: images(p) })),
     ...solutions.map((s) => ({ url: `${base}/solutions/${s.slug}`, lastModified: now, changeFrequency: "monthly" as const, priority: 0.6 })),
     ...docPages.filter((d) => d.slug).map((d) => ({ url: `${base}/docs/${d.slug}`, lastModified: now, changeFrequency: "monthly" as const, priority: 0.6 })),
   ];

@@ -1,7 +1,9 @@
 import { Clock, MailX, ShieldCheck, Tags, UserCheck, Languages } from "lucide-react";
 import { CheckList, CtaBand, FaqList, FeatureGrid, JsonLd, PageHero, Section, SectionHeading } from "@/components/marketing/blocks";
 import { Alert } from "@/components/ui/misc";
-import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
+import { AnswerBox, PromoStrip } from "@/components/marketing/promo";
+import { img } from "@/content/marketing-images";
+import { breadcrumbJsonLd, pageMetadata, serviceJsonLd } from "@/lib/seo";
 
 export const metadata = pageMetadata({
   title: "Promotional SMS marketing in Bangladesh",
@@ -13,18 +15,30 @@ export default function PromotionalPage() {
   return (
     <>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Promotional SMS", path: "/promotional-sms" }])} />
+      <JsonLd data={serviceJsonLd({ name: "Promotional SMS marketing in Bangladesh", serviceType: "SMS marketing", description: metadata.description as string, path: "/promotional-sms" })} />
       <PageHero
         eyebrow="Promotional SMS"
         title="Promotions your customers asked to receive"
-        description="Send offers and announcements to opted-in contacts, with opt-outs honoured automatically and sending restricted to appropriate hours."
+        description="Eid offers, flash sales and new arrivals, sent to customers who opted in."
         primary={{ label: "Start a promotion", href: "/register" }}
-        secondary={{ label: "Bulk SMS overview", href: "/bulk-sms" }}
+        secondary={{ label: "See pricing", href: "/pricing" }}
+        image={img.eid}
       />
+
+      <PromoStrip cta={{ label: "Start a promotion", href: "/register" }} />
+
+      <AnswerBox
+        id="answer-h"
+        question="What is promotional SMS?"
+        answer="Promotional SMS is a marketing message, like an offer or a new-arrival alert, sent to customers who agreed to hear from you. It drives sales fast because almost everyone reads their SMS."
+        facts={["Segment by group and tag", "Opt-outs handled automatically", "Quiet hours respected", "Track every delivery"]}
+      />
+
 
       <Section labelledBy="rules-h">
         <div className="grid gap-12 lg:grid-cols-[1.2fr_1fr]">
           <div>
-            <SectionHeading id="rules-h" title="Promotional messages have extra rules" description="Promotional SMS is regulated more closely than transactional SMS in Bangladesh, and operator policies change. The platform enforces the safeguards below; the exact rules (such as allowed hours or language requirements) are configured by the platform operator to match current regulations and provider terms." />
+            <SectionHeading id="rules-h" title="Promotional messages have extra rules" description="The platform enforces these for you, matched to current operator rules." />
             <CheckList
               className="mt-8"
               items={[
