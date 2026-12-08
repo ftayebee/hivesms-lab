@@ -281,10 +281,13 @@ class WhiteLabelService
         if ($wl->status !== 'SUSPENDED' || $wl->suspendedBy !== 'BILLING') {
             throw new AppException(ErrorCode::CONFLICT, $wl->status === 'SUSPENDED' ? 'Your white label was suspended by our team. Contact support.' : 'Your white label is not suspended.');
         }
-        if (! $this->chargeMonth($wl, $ctx->userId)) {
+        $paid = $this->chargeMonth($wl, $ctx->userId, fromBillingSuspension: true);
+        if ($paid === null) {
+            throw new AppException(ErrorCode::CONFLICT, 'Your white label is not paused for billing any more.');
+        }
+        if (! $paid) {
             throw new AppException(ErrorCode::INSUFFICIENT_BALANCE, 'Add at least '.Money::formatBdt((string) $wl->monthlyFee).' to your wallet to reactivate your white label.');
         }
-        $wl->forceFill(['status' => 'APPROVED', 'suspendedBy' => null])->save();
         $this->audit->log('white_label.reactivate', $ctx->actor(), $ctx->organizationId, 'white_label', $wl->id, [], $ctx->ip, $ctx->userAgent);
 
         return $wl;
@@ -459,7 +462,11 @@ class WhiteLabelService
         $due = WhiteLabel::query()->where('status', 'APPROVED')->where('paidUntil', '<=', now())->get();
         foreach ($due as $wl) {
             try {
-                if ($this->chargeMonth($wl, null)) {
+                $paid = $this->chargeMonth($wl, null);
+                if ($paid === null) {
+                    continue; // changed since it was read (suspended, cancelled or already paid)
+                }
+                if ($paid) {
                     $charged++;
 
                     continue;
@@ -476,11 +483,21 @@ class WhiteLabelService
         return ['charged' => $charged, 'suspended' => $suspended];
     }
 
-    /** One month's fee; false when the wallet cannot cover it. Idempotent per paid period. */
-    private function chargeMonth(WhiteLabel $wl, ?string $userId): bool
+    /**
+     * One month's fee, checked and applied under the row lock: null when the brand is no longer in
+     * the expected state (live and due, or paused for billing), false when the wallet cannot cover
+     * it. Idempotent per paid period; a paid reactivation puts the brand live in the same step.
+     */
+    private function chargeMonth(WhiteLabel $wl, ?string $userId, bool $fromBillingSuspension = false): ?bool
     {
-        return DB::transaction(function () use ($wl, $userId) {
+        return DB::transaction(function () use ($wl, $userId, $fromBillingSuspension) {
             $row = WhiteLabel::query()->whereKey($wl->id)->lockForUpdate()->firstOrFail();
+            $expected = $fromBillingSuspension
+                ? $row->status === 'SUSPENDED' && $row->suspendedBy === 'BILLING'
+                : $row->status === 'APPROVED' && $row->paidUntil && ! $row->paidUntil->isFuture();
+            if (! $expected) {
+                return null;
+            }
             $from = $row->paidUntil && $row->paidUntil->isFuture() ? $row->paidUntil : now();
             $period = ($row->paidUntil ?? now())->format('Y-m-d');
             if (Money::isPositive((string) $row->monthlyFee)) {
@@ -498,7 +515,8 @@ class WhiteLabelService
                     throw $e;
                 }
             }
-            $row->forceFill(['paidUntil' => $from->copy()->addMonthNoOverflow()])->save();
+            $row->forceFill(['paidUntil' => $from->copy()->addMonthNoOverflow()]
+                + ($fromBillingSuspension ? ['status' => 'APPROVED', 'suspendedBy' => null] : []))->save();
             $wl->setRawAttributes($row->getAttributes(), true);
 
             return true;

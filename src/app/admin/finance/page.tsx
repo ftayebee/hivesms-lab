@@ -80,6 +80,7 @@ export default async function AdminFinancePage({ searchParams }: PageProps<"/adm
               ["SMS charges", s.usage.smsCharges],
               ["Failed-SMS refunds", `−${s.usage.smsRefunds}`],
               ["Sender-ID fees", s.usage.senderIdFees],
+              ...(s.usage.whiteLabelFees && Number(s.usage.whiteLabelFees) > 0 ? [["White-label fees", s.usage.whiteLabelFees]] : []),
               ["Usage revenue", s.usage.revenue],
             ].map(([k, v]) => (
               <div key={k} className="flex justify-between px-5 py-2.5">

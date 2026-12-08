@@ -54,13 +54,18 @@ class FinanceService
     public function summary(DateRange $range): array
     {
         [$from, $to] = [self::ts($range->from), self::ts($range->to)];
-        $liability = DB::selectOne('SELECT COUNT(*) AS wallets, CAST(COALESCE(SUM(balance), 0) AS CHAR) AS balance,
-            COUNT(CASE WHEN balance > 0 THEN 1 END) AS funded FROM wallets');
+        // A white-label reseller's customers (docs/26) are the reseller's business: their balances are
+        // not our liability and their charges are already counted as the reseller's wholesale charges.
+        $liability = DB::selectOne('SELECT COUNT(*) AS wallets, CAST(COALESCE(SUM(w.balance), 0) AS CHAR) AS balance,
+            COUNT(CASE WHEN w.balance > 0 THEN 1 END) AS funded FROM wallets w
+            JOIN organizations o ON o.id = w.organizationId WHERE o.resellerId IS NULL');
         $receipts = DB::selectOne("SELECT COUNT(*) AS count, CAST(COALESCE(SUM(amount), 0) AS CHAR) AS net, CAST(COALESCE(SUM(vatAmount), 0) AS CHAR) AS vat,
             CAST(COALESCE(SUM(total), 0) AS CHAR) AS gross, CAST(COALESCE(SUM(creditAmount - amount), 0) AS CHAR) AS bonus
             FROM payments WHERE status = 'SUCCEEDED' AND completedAt >= ? AND completedAt < ?", [$from, $to]);
-        $ledger = collect(DB::select('SELECT reason, type, referenceType, COUNT(*) AS count, CAST(SUM(amount) AS CHAR) AS amount
-            FROM wallet_transactions WHERE createdAt >= ? AND createdAt < ? GROUP BY reason, type, referenceType', [$from, $to]));
+        $ledger = collect(DB::select('SELECT t.reason, t.type, t.referenceType, COUNT(*) AS count, CAST(SUM(t.amount) AS CHAR) AS amount
+            FROM wallet_transactions t JOIN organizations o ON o.id = t.organizationId
+            WHERE t.createdAt >= ? AND t.createdAt < ? AND o.resellerId IS NULL
+            GROUP BY t.reason, t.type, t.referenceType', [$from, $to]));
         $sum = fn (callable $f) => $ledger->filter($f)->reduce(fn ($c, $r) => Money::add($c, $r->amount), '0');
         $cnt = fn (callable $f) => (int) $ledger->filter($f)->sum('count');
 
@@ -70,7 +75,8 @@ class FinanceService
         $paymentRefunds = $sum(fn ($r) => $r->referenceType === 'payment_refund');
         $adjCredit = $sum(fn ($r) => $r->reason === 'ADJUSTMENT' && $r->type === 'CREDIT' && $r->referenceType !== 'payment_refund');
         $adjDebit = $sum(fn ($r) => $r->reason === 'ADJUSTMENT' && $r->type === 'DEBIT' && $r->referenceType !== 'payment_refund');
-        $usage = Money::add(Money::sub($smsCharges, $smsRefunds), $senderFees);
+        $whiteLabelFees = $sum(fn ($r) => $r->reason === 'WHITELABEL_FEE' && $r->type === 'DEBIT');
+        $usage = Money::add(Money::add(Money::sub($smsCharges, $smsRefunds), $senderFees), $whiteLabelFees);
         $margin = $this->marginTotals($range);
 
         return [
@@ -79,7 +85,7 @@ class FinanceService
             'receipts' => ['count' => (int) $receipts->count, 'net' => Money::round($receipts->net, 2), 'vat' => Money::round($receipts->vat, 2), 'gross' => Money::round($receipts->gross, 2), 'bonusCredit' => Money::round($receipts->bonus, 2)],
             'paymentRefunds' => ['count' => $cnt(fn ($r) => $r->referenceType === 'payment_refund'), 'amount' => Money::round($paymentRefunds, 2)],
             'usage' => [
-                'smsCharges' => Money::round($smsCharges, 2), 'smsRefunds' => Money::round($smsRefunds, 2), 'senderIdFees' => Money::round($senderFees, 2),
+                'smsCharges' => Money::round($smsCharges, 2), 'smsRefunds' => Money::round($smsRefunds, 2), 'senderIdFees' => Money::round($senderFees, 2), 'whiteLabelFees' => Money::round($whiteLabelFees, 2),
                 'revenue' => Money::round($usage, 2),
             ],
             'adjustments' => ['credit' => Money::round($adjCredit, 2), 'debit' => Money::round($adjDebit, 2), 'count' => $cnt(fn ($r) => $r->reason === 'ADJUSTMENT' && $r->referenceType !== 'payment_refund')],

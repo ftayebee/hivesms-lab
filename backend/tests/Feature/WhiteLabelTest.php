@@ -143,6 +143,13 @@ class WhiteLabelTest extends TestCase
         $msg = Message::query()->where('organizationId', $org->id)->firstOrFail();
         $this->assertSame('0.4000', (string) $msg->wholesaleCost);
 
+        // Our finance counts the reseller's wholesale charge once, not the customer's price on top,
+        // and the reseller's fees as revenue; the customer's wallet is the reseller's business.
+        $usage = $this->getJson('/api/v1/admin/finance/summary?range=today', $this->staff('SUPER_ADMIN'))->assertOk()->json('data');
+        $this->assertSame('0.40', $usage['usage']['smsCharges']);
+        $this->assertSame('7500.00', $usage['usage']['whiteLabelFees']);
+        $this->assertSame('99.60', $usage['liability']['balance']);
+
         // A failed message refunds both: the customer their price, the reseller ours.
         app(DeliveryService::class)->apply(['messageId' => $msg->id, 'status' => 'FAILED', 'source' => 'PROVIDER', 'dedupeKey' => (string) Str::uuid()]);
         $this->assertSame('20.0000', $org->wallet()->value('balance'));
@@ -182,6 +189,9 @@ class WhiteLabelTest extends TestCase
 
         Organization::query()->find($reseller['org']->id)->wallet()->update(['balance' => '1200']);
         $this->postJson('/api/v1/app/white-label/reactivate', [], $reseller['headers'])->assertOk()->assertJsonPath('data.status', 'APPROVED');
+        $this->assertSame('200.0000', Organization::query()->find($reseller['org']->id)->wallet->balance);
+        // A repeated click does not charge a second month.
+        $this->postJson('/api/v1/app/white-label/reactivate', [], $reseller['headers'])->assertStatus(409);
         $this->assertSame('200.0000', Organization::query()->find($reseller['org']->id)->wallet->balance);
         $this->assertSame(['charged' => 0, 'suspended' => 0], app(WhiteLabelService::class)->billDue());
     }
