@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/misc";
 import { loadPublicPricing, type PublicPlan } from "@/services/billing/pricing";
 import { formatBDT } from "@/lib/format";
+import { PromoStrip } from "@/components/marketing/promo";
 import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
@@ -77,14 +78,17 @@ export default async function PricingPage() {
   return (
     <>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Pricing", path: "/pricing" }])} />
-      <section className="border-b border-border bg-[radial-gradient(60%_80%_at_50%_0%,var(--primary-soft),transparent_70%)]">
-        <Container className="py-16 text-center md:py-20">
-          <h1 className="mx-auto max-w-3xl text-4xl font-semibold tracking-tight text-balance md:text-5xl">Simple, transparent pricing in BDT</h1>
-          <p className="mx-auto mt-5 max-w-2xl text-lg text-muted-foreground">
+      <section data-dark-hero className="mk-dark relative -mt-[4.5rem] overflow-hidden pt-[4.5rem]">
+        <div aria-hidden className="mk-grid pointer-events-none absolute inset-0" />
+        <Container className="relative py-20 text-center md:py-24">
+          <h1 className="mx-auto max-w-3xl text-4xl font-semibold tracking-[-0.03em] text-balance md:text-6xl">Simple, transparent pricing <span className="mk-text-flow">in BDT.</span></h1>
+          <p className="mx-auto mt-5 max-w-2xl text-lg text-white/80">
             Top up your wallet and pay per SMS segment. No monthly fee. Rates exclude VAT, which is added at top-up and shown on your invoice.
           </p>
         </Container>
       </section>
+
+      <PromoStrip />
 
       <Section labelledBy="plans-h" className="pt-12">
         <h2 id="plans-h" className="sr-only">
@@ -123,7 +127,7 @@ export default async function PricingPage() {
           ].map((x) => (
             <div key={x.t}>
               <h3 className="text-[15px] font-semibold">{x.t}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{x.b}</p>
+              <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">{x.b}</p>
             </div>
           ))}
         </div>

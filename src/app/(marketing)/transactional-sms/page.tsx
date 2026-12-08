@@ -2,7 +2,9 @@ import { AppWindow, Cloud, KeyRound, Radio, Smartphone, RotateCcw, Webhook, Gaug
 import { CtaBand, FaqList, FeatureGrid, JsonLd, PageHero, Section, SectionHeading } from "@/components/marketing/blocks";
 import { ApiCodeBlock } from "@/components/docs/code-block";
 import { sendSmsSamples } from "@/content/api-samples";
-import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
+import { AnswerBox, PromoStrip } from "@/components/marketing/promo";
+import { img } from "@/content/marketing-images";
+import { breadcrumbJsonLd, pageMetadata, serviceJsonLd } from "@/lib/seo";
 
 export const metadata = pageMetadata({
   title: "Transactional SMS and OTP API",
@@ -33,23 +35,34 @@ export default function TransactionalPage() {
   return (
     <>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Transactional SMS", path: "/transactional-sms" }])} />
+      <JsonLd data={serviceJsonLd({ name: "OTP and transactional SMS in Bangladesh", serviceType: "Transactional SMS", description: metadata.description as string, path: "/transactional-sms" })} />
       <PageHero
         eyebrow="Transactional SMS"
         title="OTPs and alerts, sent the moment your app needs them"
-        description="A single authenticated API call sends a message. Retries are safe, every status is reported, and failed messages are refunded per policy."
+        description="One API call sends a code. Safe retries, live status, refunds on failure."
         primary={{ label: "Get an API key", href: "/register" }}
         secondary={{ label: "Read the docs", href: "/docs/send-sms" }}
       >
         <ApiCodeBlock samples={sendSmsSamples} title="Send an OTP" />
       </PageHero>
 
+      <PromoStrip cta={{ label: "Get an API key", href: "/register" }} />
+
+      <AnswerBox
+        id="answer-h"
+        question="What is transactional SMS?"
+        answer="Transactional SMS is a message your system sends because of something a customer did: a login code, an order confirmation or a payment alert. It is not advertising."
+        facts={["OTP and login codes", "Order and payment alerts", "Idempotent: retries never double-send", "Signed delivery webhooks"]}
+        image={img.otp}
+      />
+
       <Section labelledBy="what-h">
-        <SectionHeading id="what-h" title="What counts as transactional" description="Transactional messages are triggered by something the recipient did or needs to know about their account. They are not advertising. Keep them that way: mixing offers into transactional traffic can get it filtered." />
+        <SectionHeading id="what-h" title="Messages people wait for" description="Keep offers out of this traffic so it never gets filtered." />
         <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {useCases.map((u) => (
-            <li key={u.t} className="rounded-lg border border-border bg-card p-4">
-              <h3 className="text-sm font-semibold">{u.t}</h3>
-              <p className="mt-2 rounded-md bg-surface px-3 py-2 font-mono text-xs leading-relaxed text-muted-foreground">{u.e}</p>
+            <li key={u.t} className="rounded-2xl border border-border bg-card p-5 shadow-xs">
+              <h3 className="text-base font-semibold">{u.t}</h3>
+              <p className="mt-3 rounded-xl bg-surface px-3 py-2.5 font-mono text-[13px] leading-relaxed text-foreground/80">{u.e}</p>
             </li>
           ))}
         </ul>

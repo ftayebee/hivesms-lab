@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { cn } from "@/lib/utils";
 import { siteConfig } from "@/config/site";
 import { useBrand } from "@/components/shared/brand-context";
@@ -10,9 +11,16 @@ import { useBrand } from "@/components/shared/brand-context";
  * instead, read from the BrandProvider of the layout.
  */
 export function LogoMark({ className, initials = "SF" }: { className?: string; initials?: string }) {
+  const id = useId();
   return (
     <svg viewBox="0 0 32 32" className={cn("size-7", className)} aria-hidden>
-      <rect width="32" height="32" rx="8" fill="var(--primary)" />
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="var(--primary)" />
+          <stop offset="1" stopColor="color-mix(in oklab, var(--primary) 45%, var(--accent))" />
+        </linearGradient>
+      </defs>
+      <rect width="32" height="32" rx="9" fill={`url(#${id})`} />
       <text
         x="15.5"
         y="20.5"

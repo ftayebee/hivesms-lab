@@ -6,9 +6,9 @@
 #   preflight   read-only: PHP binary/version, extensions, .env sanity (secrets as fingerprints only),
 #               database connectivity, migrate:status, schema check. Changes nothing.
 #   install     composer install --no-dev, clear + cache config/routes/events. No database writes.
-#   migrate     ONLY with --confirm. Creates Laravel's own tables (migrations, cache, cache_locks,
-#               jobs, job_batches, failed_jobs); the baseline migration is a guarded no-op on an
-#               existing database. Proves the 42 application tables are unchanged (fingerprints).
+#   migrate     ONLY with --confirm, and after a database backup. Applies pending migrations
+#               (additive; the baseline migration is a guarded no-op on an existing database),
+#               then proves the schema matches database/schema/expected-schema.json exactly.
 #   verify      read-only HTTP probes: health, readiness, exposure, HTTPS, CORS.
 #   cron        prints the exact cron line for this server. Does NOT install it.
 #
@@ -66,17 +66,16 @@ install)
   ;;
 
 migrate)
-  [ "$CONFIRM" = "--confirm" ] || die "migrate needs --confirm (it creates Laravel's own tables; read docs/13 first)"
-  say "Schema before"
-  "$PHP" artisan app:schema-check --save="$SNAP_DIR/schema-before.json" || die "schema differs from baseline: refusing to migrate"
+  [ "$CONFIRM" = "--confirm" ] || die "migrate needs --confirm, after a database backup (read docs/13 first)"
+  say "Schema before (a difference here is expected when migrations are pending)"
+  "$PHP" artisan app:schema-check --save="$SNAP_DIR/schema-before.json" || true
   say "Pending migrations"
   "$PHP" artisan migrate:status || true
-  say "Migrate (additive: Laravel tables only)"
+  say "Migrate (additive)"
   "$PHP" artisan migrate --force
   say "Schema after"
-  "$PHP" artisan app:schema-check --save="$SNAP_DIR/schema-after.json" || die "APPLICATION SCHEMA CHANGED — investigate immediately"
-  cmp -s "$SNAP_DIR/schema-before.json" "$SNAP_DIR/schema-after.json" || die "before/after snapshots differ"
-  echo "The 42 application tables are byte-identical before and after."
+  "$PHP" artisan app:schema-check --save="$SNAP_DIR/schema-after.json" || die "schema does not match expected-schema.json after migrating — investigate immediately"
+  echo "The application schema matches this release's expected schema exactly."
   "$PHP" artisan migrate:status
   ;;
 

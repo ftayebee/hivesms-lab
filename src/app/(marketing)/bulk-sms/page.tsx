@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { CalendarClock, FileSpreadsheet, ListChecks, MailX, Tags, Users2, ArrowRight } from "lucide-react";
-import { CheckList, CtaBand, FaqList, FeatureGrid, FlowSteps, JsonLd, PageHero, Section, SectionHeading } from "@/components/marketing/blocks";
+import { CtaBand, FaqList, FeatureGrid, FlowSteps, JsonLd, PageHero, Section, SectionHeading } from "@/components/marketing/blocks";
 import { StatusBadge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/misc";
 import { Button } from "@/components/ui/button";
-import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
+import { AnswerBox, PromoStrip } from "@/components/marketing/promo";
+import { img } from "@/content/marketing-images";
+import { breadcrumbJsonLd, pageMetadata, serviceJsonLd } from "@/lib/seo";
 
 export const metadata = pageMetadata({
   title: "Bulk SMS service in Bangladesh",
@@ -32,10 +34,11 @@ export default function BulkSmsPage() {
   return (
     <>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Bulk SMS", path: "/bulk-sms" }])} />
+      <JsonLd data={serviceJsonLd({ name: "Bulk SMS in Bangladesh", serviceType: "Bulk SMS", description: metadata.description as string, path: "/bulk-sms" })} />
       <PageHero
         eyebrow="Bulk SMS"
         title="Reach thousands of customers with one campaign"
-        description="Choose your audience, write once, preview the exact cost, and send now or on schedule. Track delivery for every recipient."
+        description="Upload contacts, write once, see the exact cost and send. No code, no setup."
         primary={{ label: "Start a campaign", href: "/register" }}
         secondary={{ label: "See pricing", href: "/pricing" }}
       >
@@ -61,32 +64,23 @@ export default function BulkSmsPage() {
         </div>
       </PageHero>
 
-      <Section labelledBy="what-h">
-        <div className="grid gap-12 lg:grid-cols-2 [&>*]:min-w-0">
-          <SectionHeading id="what-h" title="What is bulk SMS?" description="Bulk SMS means sending the same (or a personalised) message to many recipients at once. It is the most direct way to reach customers in Bangladesh: almost every adult has a mobile phone, and SMS needs no app or data connection." />
-          <div className="rounded-lg border border-border bg-surface p-6">
-            <h3 className="text-[15px] font-semibold">Good bulk SMS practice</h3>
-            <CheckList
-              className="mt-4"
-              items={[
-                "Only message people who agreed to hear from you, and honour opt-outs.",
-                "Identify your business in the sender ID or message.",
-                "Keep promotional messages within allowed hours.",
-                "Keep messages short. Bangla text uses more segments than English.",
-                "Test with your own number before sending to everyone.",
-              ]}
-            />
-          </div>
-        </div>
-      </Section>
+      <PromoStrip cta={{ label: "Start a free campaign", href: "/register" }} />
+
+      <AnswerBox
+        id="what-h"
+        question="What is bulk SMS?"
+        answer="Bulk SMS is one message, or a personalised version of it, sent to many people at once. With SMSFLOW BD you do it from a simple web panel, in Bangla or English."
+        facts={["Send to thousands in one go", "Personalise with {{name}}", "Schedule in Dhaka time", "Opted-out numbers skipped, not charged"]}
+        image={img.entrepreneur}
+      />
 
       <Section tone="surface" labelledBy="uses-h">
         <SectionHeading id="uses-h" title="What businesses use it for" />
         <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {useCases.map((u) => (
-            <li key={u.t} className="rounded-lg border border-border bg-card p-5">
-              <h3 className="text-[15px] font-semibold">{u.t}</h3>
-              <p className="mt-1.5 text-sm text-muted-foreground">{u.b}</p>
+            <li key={u.t} className="rounded-2xl border border-border bg-card p-6 shadow-xs transition-[transform,box-shadow] hover:-translate-y-1 hover:shadow-md">
+              <h3 className="text-lg font-semibold">{u.t}</h3>
+              <p className="mt-1.5 text-[15px] text-muted-foreground">{u.b}</p>
             </li>
           ))}
         </ul>

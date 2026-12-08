@@ -25,6 +25,8 @@ import {
   Gauge,
 } from "lucide-react";
 import { CtaBand, FeatureGrid, JsonLd, PageHero, Section, SectionHeading } from "@/components/marketing/blocks";
+import { PromoStrip } from "@/components/marketing/promo";
+import { img } from "@/content/marketing-images";
 import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
 
 export const metadata = pageMetadata({
@@ -104,11 +106,13 @@ export default function FeaturesPage() {
       <PageHero
         eyebrow="Features"
         title="A complete SMS platform, not just a sending form"
-        description="Campaigns, APIs, contacts, reporting, billing and team controls in one place, with the safeguards a serious sender needs."
+        description="Campaigns, contacts, reports, billing and API in one easy panel."
         primary={{ label: "Get started", href: "/register" }}
         secondary={{ label: "View pricing", href: "/pricing" }}
+        image={img.panel}
       />
-      <nav aria-label="Feature sections" className="sticky top-16 z-30 border-b border-border bg-background/90 backdrop-blur">
+      <PromoStrip />
+      <nav aria-label="Feature sections" className="sticky top-[4.5rem] z-30 mt-10 border-b border-border bg-background/90 backdrop-blur">
         <ul className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 py-2 sm:px-6 lg:px-8">
           {groups.map((g) => (
             <li key={g.id}>
