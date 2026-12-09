@@ -67,6 +67,7 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
     Route::get('health', HealthController::class)->name('health');
     Route::get('internal/ready', [HealthController::class, 'ready'])->name('internal.ready');
     Route::match(['get', 'post'], 'internal/worker/tick', WorkerController::class)->name('internal.worker');
+    Route::get('internal/tls-allowed', [WhiteLabelController::class, 'tlsAllowed'])->name('internal.tls-allowed');
 
     Route::prefix('public')->name('public.')->group(function (): void {
         Route::get('pricing', [PublicController::class, 'pricing'])->name('pricing');

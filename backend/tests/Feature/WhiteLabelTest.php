@@ -84,6 +84,7 @@ class WhiteLabelTest extends TestCase
 
         // Not live before approval.
         $this->getJson('/api/v1/public/brand?host=sms.acme-example.com')->assertOk()->assertJsonPath('data', null);
+        $this->getJson('/api/v1/internal/tls-allowed?domain=sms.acme-example.com')->assertNotFound();
 
         $id = WhiteLabel::query()->value('id');
         $this->postJson("/api/v1/admin/white-labels/{$id}/approve", [], $this->staff('ADMIN'))->assertStatus(403);
@@ -95,6 +96,9 @@ class WhiteLabelTest extends TestCase
         $this->getJson('/api/v1/public/brand?host=www.sms.acme-example.com:443')->assertOk()
             ->assertJsonPath('data.brandName', 'Acme SMS')
             ->assertJsonPath('data.supportEmail', 'help@acme-example.com');
+        // Caddy may now issue a certificate for it, and for nothing else.
+        $this->getJson('/api/v1/internal/tls-allowed?domain=sms.acme-example.com')->assertOk();
+        $this->getJson('/api/v1/internal/tls-allowed?domain=evil-example.com')->assertNotFound();
     }
 
     public function test_approval_fails_without_enough_balance_and_nothing_is_charged(): void

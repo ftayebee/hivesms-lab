@@ -40,12 +40,19 @@ setkey() { # setkey KEY VALUE: replace or append KEY=VALUE in .env.docker
 if [ ! -e .env.docker ]; then
   say "Creating .env.docker with new secrets"
   sh docker/init-env.sh
-  setkey LARAVEL_FEATURES all,dynamicSms,manualTopups,senderCatalog,reportImport
-  for f in FEATURE_DYNAMIC_SMS FEATURE_MANUAL_TOPUPS FEATURE_SENDER_CATALOG FEATURE_REPORT_IMPORT; do setkey "$f" true; done
+  setkey LARAVEL_FEATURES all,dynamicSms,manualTopups,senderCatalog,reportImport,whiteLabel
+  for f in FEATURE_DYNAMIC_SMS FEATURE_MANUAL_TOPUPS FEATURE_SENDER_CATALOG FEATURE_REPORT_IMPORT FEATURE_WHITE_LABEL; do setkey "$f" true; done
   echo "Keep a safe copy of .env.docker: its secrets protect API keys and stored settings."
 fi
 setkey APP_URL "https://$DOMAIN"
 setkey SITE_DOMAIN "$DOMAIN"
+# Resellers point their own domain here (white labels): with Caddy, at this server's IP.
+if [ -z "$MODE" ] && ! grep -Eq '^WHITE_LABEL_A_RECORD_IP=.+' .env.docker; then
+  IP4="$(curl -4 -fsS https://api.ipify.org 2>/dev/null || true)"
+  [ -n "$IP4" ] && setkey WHITE_LABEL_A_RECORD_IP "$IP4"
+fi
+grep -Eq '^WHITE_LABEL_CNAME_TARGET=.+' .env.docker || setkey WHITE_LABEL_CNAME_TARGET "$DOMAIN"
+setkey PLATFORM_HOSTS "www.$DOMAIN"
 if [ "$MODE" = --behind-proxy ]; then
   setkey WEB_PORT "${WEB_PORT:-3100}"
   setkey WEB_BIND "${WEB_BIND:-127.0.0.1}"

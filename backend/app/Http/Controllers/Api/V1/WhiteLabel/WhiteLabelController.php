@@ -31,6 +31,19 @@ class WhiteLabelController extends ApiController
         return $this->ok($wl ? WhiteLabelService::publicShape($wl) : null);
     }
 
+    /**
+     * GET /internal/tls-allowed?domain=sms.example.com: the "ask" check of Caddy's on-demand TLS
+     * (docker/Caddyfile). 200 lets Caddy fetch a certificate for an approved reseller domain; any
+     * other host gets 404, so strangers pointing DNS at us can't make us request certificates.
+     */
+    public function tlsAllowed(Request $request): JsonResponse
+    {
+        $domain = (string) $request->query('domain', '');
+        $ok = config('smsflow.features.white_label') && $this->wl->liveForHost($domain);
+
+        return response()->json(['allowed' => (bool) $ok], $ok ? 200 : 404);
+    }
+
     /** GET /public/brand/logo/{id}: a brand's logo image (logos are public by nature). */
     public function logo(string $id): Response
     {
