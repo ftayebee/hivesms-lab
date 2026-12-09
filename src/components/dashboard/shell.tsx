@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { Logo } from "@/components/shared/logo";
 import { GroupedSidebarNav, type SidebarGroup } from "@/components/shared/sidebar-nav";
+import { supportChatLogout } from "@/components/shared/support-chat";
 import { SheetContent } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/menu";
 import { Avatar } from "@/components/ui/misc";
@@ -224,7 +225,12 @@ export function DashboardShell({ user, organization, organizations, permissions,
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => start(() => logoutAction())}>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    supportChatLogout();
+                    start(() => logoutAction());
+                  }}
+                >
                   <LogOut /> {t.common.signOut}
                 </DropdownMenuItem>
               </DropdownMenuContent>

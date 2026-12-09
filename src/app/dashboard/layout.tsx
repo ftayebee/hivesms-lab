@@ -12,6 +12,7 @@ import { getLaravelMe } from "@/lib/laravel/session";
 import { getBrand } from "@/lib/brand";
 import { BrandProvider } from "@/components/shared/brand-context";
 import { BrandStyle } from "@/components/shared/brand-style";
+import { SupportChat } from "@/components/shared/support-chat";
 import type { Metadata } from "next";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -52,6 +53,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
             {!session.user.emailVerifiedAt && <VerifyEmailBanner email={session.user.email} />}
             {children}
           </DashboardShell>
+          {/* Our support chat: a reseller's customers talk to the reseller, not to us. */}
+          {!brand.isWhiteLabel && <SupportChat user={{ id: session.user.id, name: session.user.name, email: session.user.email }} />}
         </div>
       </TooltipProvider>
       </BrandProvider>

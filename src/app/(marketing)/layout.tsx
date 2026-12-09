@@ -4,6 +4,7 @@ import { TooltipProvider } from "@/components/ui/menu";
 import { Announcement } from "@/components/marketing/announcement";
 import { JsonLd } from "@/components/marketing/blocks";
 import { organizationJsonLd, websiteJsonLd } from "@/lib/seo";
+import { SupportChat } from "@/components/shared/support-chat";
 
 export default function MarketingLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -18,6 +19,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
         </main>
         <SiteFooter />
       </div>
+      <SupportChat />
     </TooltipProvider>
   );
 }

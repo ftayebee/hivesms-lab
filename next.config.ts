@@ -3,18 +3,19 @@ import type { NextConfig } from "next";
 const isProd = process.env.NODE_ENV === "production";
 
 /**
- * Security headers for every response. The Content-Security-Policy is intentionally strict:
- * no third-party scripts are loaded by the app. 'unsafe-inline' for scripts is required by the
+ * Security headers for every response. The Content-Security-Policy is intentionally strict: the
+ * only third-party script is the WisperBot support chat (wisperbot.com, plus Pusher's ap2 cluster
+ * for live replies; src/components/shared/support-chat.tsx). 'unsafe-inline' for scripts is required by the
  * pre-paint theme script and Next.js inline bootstrap; switch to nonces via proxy.ts if you add
  * stricter requirements.
  */
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"}`,
+  `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"} https://wisperbot.com https://js.pusher.com`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  "img-src 'self' data: blob: https://wisperbot.com",
   "font-src 'self' data:",
-  "connect-src 'self'",
+  "connect-src 'self' https://wisperbot.com wss://ws-ap2.pusher.com https://sockjs-ap2.pusher.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self' https://sandbox.sslcommerz.com https://securepay.sslcommerz.com",
