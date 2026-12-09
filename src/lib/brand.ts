@@ -22,6 +22,8 @@ export interface Brand {
   primaryColor: string | null;
   supportEmail: string;
   supportPhone: string;
+  /** A reseller's domain with no live brand (suspended, cancelled or lookup failed): serve nothing, never our brand. */
+  unavailable?: boolean;
 }
 
 export const parentBrand: Brand = {
@@ -45,7 +47,13 @@ interface PublicBrand {
 }
 
 const TTL_MS = 60_000;
-const byHost = new Map<string, { brand: Brand; at: number }>();
+/** A failed lookup is retried sooner than a confirmed answer. */
+const ERROR_TTL_MS = 10_000;
+const byHost = new Map<string, { brand: Brand; at: number; ttl: number }>();
+
+function unavailableBrand(host: string): Brand {
+  return { isWhiteLabel: true, unavailable: true, name: host, domain: host, logoUrl: null, primaryColor: null, supportEmail: "", supportPhone: "" };
+}
 
 export function whiteLabelEnabled(): boolean {
   return laravelEnabled("whiteLabel");
@@ -58,8 +66,10 @@ export async function requestHost(): Promise<string> {
 
 async function lookup(host: string): Promise<Brand> {
   const hit = byHost.get(host);
-  if (hit && Date.now() - hit.at < TTL_MS) return hit.brand;
-  let brand = parentBrand;
+  if (hit && Date.now() - hit.at < hit.ttl) return hit.brand;
+  // Not one of our hosts, so never fall back to our own brand: a suspended or unknown reseller domain shows nothing.
+  let brand = unavailableBrand(host);
+  let ttl = TTL_MS;
   try {
     const wl = await laravelData<PublicBrand | null>("public/brand", { host }, { auth: false, timeoutMs: 5_000 });
     if (wl) {
@@ -75,9 +85,10 @@ async function lookup(host: string): Promise<Brand> {
     }
   } catch (err) {
     unstable_rethrow(err);
-    logger.warn({ err: (err as Error).message, host }, "brand lookup failed, showing the platform brand");
+    logger.warn({ err: (err as Error).message, host }, "brand lookup failed, showing the site as unavailable");
+    ttl = ERROR_TTL_MS;
   }
-  byHost.set(host, { brand, at: Date.now() });
+  byHost.set(host, { brand, at: Date.now(), ttl });
   return brand;
 }
 

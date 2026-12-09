@@ -13,7 +13,7 @@ export default function PrivacyPage() {
         {
           id: "who",
           title: "Who we are",
-          body: <p>This policy explains how [{siteConfig.legalName}] (&quot;we&quot;) handles personal data when you use {siteConfig.name}. Contact: {siteConfig.contact.email}.</p>,
+          body: <p>This policy explains how {siteConfig.legalName} (&quot;we&quot;) handles personal data when you use {siteConfig.name}. Contact: {siteConfig.contact.email}.</p>,
         },
         {
           id: "collect",

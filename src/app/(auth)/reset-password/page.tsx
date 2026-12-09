@@ -2,9 +2,9 @@ import Link from "next/link";
 import { ResetPasswordForm } from "@/features/auth/components/auth-forms";
 import { Alert } from "@/components/ui/misc";
 import { getT } from "@/i18n/server";
-import { pageMetadata } from "@/lib/seo";
+import { authPageMetadata } from "@/lib/seo-brand";
 
-export const metadata = pageMetadata({ title: "Choose a new password", description: "Set a new password for your account.", path: "/reset-password", noindex: true });
+export const generateMetadata = () => authPageMetadata({ title: "Choose a new password", description: "Set a new password for your account.", path: "/reset-password", noindex: true });
 
 export default async function ResetPasswordPage({ searchParams }: PageProps<"/reset-password">) {
   const sp = await searchParams;

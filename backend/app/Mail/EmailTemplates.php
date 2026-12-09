@@ -127,7 +127,9 @@ final class EmailTemplates
         return self::make("Campaign completed: {$d['name']}", 'campaign-completed', self::layout("{$d['name']} finished sending.", "Campaign completed: {$d['name']}", [
             'Your campaign has finished sending. Delivery reports may continue to arrive for a while.',
         ], ['label' => 'View report', 'url' => self::url("/dashboard/campaigns/{$d['campaignId']}")], null, [
-            ['Recipients', (string) $d['recipients']], ['Delivered', (string) $d['delivered']], ['Failed', (string) $d['failed']], ['Cost', $d['cost']],
+            ['Recipients', (string) $d['recipients']],
+            ...(($d['skipped'] ?? 0) > 0 ? [['Skipped', (string) $d['skipped']]] : []),
+            ['Delivered', (string) $d['delivered']], ['Failed', (string) $d['failed']], ['Cost', $d['cost']],
         ]));
     }
 

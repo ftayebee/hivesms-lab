@@ -8,9 +8,9 @@ import { verifyEmailToken } from "@/features/auth/service";
 import { isAppError } from "@/lib/errors";
 import { laravel, isLaravelApiError } from "@/lib/laravel-api";
 import { laravelEnabled } from "@/lib/laravel/flags";
-import { pageMetadata } from "@/lib/seo";
+import { authPageMetadata } from "@/lib/seo-brand";
 
-export const metadata = pageMetadata({ title: "Verify your email", description: "Confirm your email address.", path: "/verify-email", noindex: true });
+export const generateMetadata = () => authPageMetadata({ title: "Verify your email", description: "Confirm your email address.", path: "/verify-email", noindex: true });
 
 /**
  * Verification requires an explicit click (POST) rather than happening on page load, so email

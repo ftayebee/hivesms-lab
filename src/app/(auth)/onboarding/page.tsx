@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
 import { OnboardingForm } from "@/features/auth/components/auth-forms";
 import { requireSession, getTenantContext } from "@/lib/auth/session";
-import { pageMetadata } from "@/lib/seo";
+import { authPageMetadata } from "@/lib/seo-brand";
 
-export const metadata = pageMetadata({ title: "Create an organization", description: "Set up your organization.", path: "/onboarding", noindex: true });
+export const generateMetadata = () => authPageMetadata({ title: "Create an organization", description: "Set up your organization.", path: "/onboarding", noindex: true });
 
 export default async function OnboardingPage() {
   await requireSession();

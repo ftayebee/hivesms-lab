@@ -13,7 +13,7 @@ import { runWithToast, useActionFeedback } from "@/hooks/use-action-feedback";
 import { changePasswordAction } from "@/features/auth/actions";
 import { leaveOrganizationAction, revokeSessionAction, saveNotificationPrefsAction, updateOrganizationAction, updateProfileAction } from "../actions";
 
-export function ProfileForm({ user }: { user: { name: string; email: string; phone: string | null; locale: string } }) {
+export function ProfileForm({ user, phoneVerification = false }: { user: { name: string; email: string; phone: string | null; locale: string }; phoneVerification?: boolean }) {
   const [state, action, pending] = useActionState(updateProfileAction, null);
   useActionFeedback(state);
   return (
@@ -27,7 +27,7 @@ export function ProfileForm({ user }: { user: { name: string; email: string; pho
       <Field label="Email" hint="Contact support to change your sign-in email.">
         <Input value={user.email} readOnly disabled />
       </Field>
-      <Field label="Mobile number" optional hint="Changing it requires verifying the new number." error={fieldError(state, "phone")}>
+      <Field label="Mobile number" optional hint={phoneVerification ? "Changing it requires verifying the new number." : undefined} error={fieldError(state, "phone")}>
         <Input name="phone" type="tel" inputMode="tel" defaultValue={prevValue(state, "phone") ?? user.phone ?? ""} autoComplete="tel" />
       </Field>
       <Field label="Language">

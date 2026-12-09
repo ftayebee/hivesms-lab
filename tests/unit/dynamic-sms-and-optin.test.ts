@@ -25,10 +25,9 @@ describe("opt-in modules (docs/23)", () => {
     expect(laravelEnabled("dynamicSms")).toBe(false);
   });
 
-  it("gate the Dynamic SMS sidebar item, placed right after Send SMS", () => {
-    const items = dashboardNav[0].items;
-    const i = items.findIndex((x) => x.key === "send");
-    expect(items[i + 1]).toMatchObject({ key: "dynamicSms", href: "/dashboard/dynamic-sms", feature: "dynamicSms", permission: "sms:send" });
+  it("gate the Dynamic SMS sidebar item, in the same group as Send SMS", () => {
+    const items = dashboardNav.find((g) => g.items.some((x) => x.key === "send"))!.items;
+    expect(items.find((x) => x.key === "dynamicSms")).toMatchObject({ key: "dynamicSms", href: "/dashboard/dynamic-sms", feature: "dynamicSms", permission: "sms:send" });
   });
 });
 

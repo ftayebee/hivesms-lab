@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { ForgotPasswordForm } from "@/features/auth/components/auth-forms";
 import { getT } from "@/i18n/server";
-import { pageMetadata } from "@/lib/seo";
+import { authPageMetadata } from "@/lib/seo-brand";
 
-export const metadata = pageMetadata({ title: "Reset your password", description: "Request a password reset link.", path: "/forgot-password", noindex: true });
+export const generateMetadata = () => authPageMetadata({ title: "Reset your password", description: "Request a password reset link.", path: "/forgot-password", noindex: true });
 
 export default async function ForgotPasswordPage() {
   const { t } = await getT();

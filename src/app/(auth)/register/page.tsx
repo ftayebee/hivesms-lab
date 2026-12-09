@@ -7,10 +7,10 @@ import { registrationOpen } from "@/features/auth/service";
 import { Alert } from "@/components/ui/misc";
 import { getSession } from "@/lib/auth/session";
 import { getT } from "@/i18n/server";
-import { pageMetadata } from "@/lib/seo";
+import { authPageMetadata } from "@/lib/seo-brand";
 import { getBrand } from "@/lib/brand";
 
-export const metadata = pageMetadata({ title: "Create an account", description: "Create an SMSFLOW BD account to send SMS in Bangladesh from a dashboard or the API.", path: "/register" });
+export const generateMetadata = () => authPageMetadata({ title: "Create an account", description: "Create an SMSFLOW BD account to send SMS in Bangladesh from a dashboard or the API.", path: "/register" });
 
 export default async function RegisterPage() {
   if (await getSession()) redirect("/dashboard");

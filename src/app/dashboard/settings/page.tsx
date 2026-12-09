@@ -56,7 +56,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/dashboa
               <CardTitle>Profile</CardTitle>
             </CardHeader>
             <CardContent>
-              <ProfileForm user={user} />
+              <ProfileForm user={user} phoneVerification={phoneVerificationEnabled()} />
               {user.phone && (
                 <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-border pt-4 text-sm">
                   {user.phoneVerifiedAt ? (

@@ -327,7 +327,7 @@ class CampaignRunner
                 "Campaign \"{$c->name}\" completed",
                 "{$c->submittedCount} sent, {$c->deliveredCount} delivered so far, {$c->failedCount} failed.",
                 "/dashboard/campaigns/{$c->id}",
-                email: fn () => EmailTemplates::campaignCompleted(['name' => $c->name, 'recipients' => $c->recipientCount, 'delivered' => $c->deliveredCount, 'failed' => $c->failedCount, 'cost' => $cost, 'campaignId' => $c->id]),
+                email: fn () => EmailTemplates::campaignCompleted(['name' => $c->name, 'recipients' => max(0, (int) $c->recipientCount - (int) $c->skippedCount), 'skipped' => (int) $c->skippedCount, 'delivered' => $c->deliveredCount, 'failed' => $c->failedCount, 'cost' => $cost, 'campaignId' => $c->id]),
             );
             // Runs once per campaign (guarded by the PROCESSING → COMPLETED transition above).
             if ($c->failedCount > 0 || $c->unknownCount > 0) {

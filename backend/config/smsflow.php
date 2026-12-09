@@ -180,9 +180,9 @@ return [
 
     'site' => [
         'name' => env('APP_NAME', 'SMSFLOW BD'),
-        'legal_name' => env('SITE_LEGAL_NAME', 'SMSFLOW BD (operating company name - configure)'),
-        'address' => env('SITE_ADDRESS', 'Company address, Dhaka, Bangladesh (configure)'),
-        'support_email' => env('SITE_SUPPORT_EMAIL', 'support@example.com'),
-        'sales_email' => env('SITE_SALES_EMAIL', 'sales@example.com'),
+        'legal_name' => env('SITE_LEGAL_NAME', 'SMSFLOW BD'),
+        'address' => env('SITE_ADDRESS', 'Dhaka, Bangladesh'),
+        'support_email' => env('SITE_SUPPORT_EMAIL', 'support@smsflow.bd'),
+        'sales_email' => env('SITE_SALES_EMAIL', 'support@smsflow.bd'),
     ],
 ];

@@ -6,11 +6,11 @@ import { GOOGLE_ERRORS, googleProvider } from "@/features/auth/google";
 import { Alert } from "@/components/ui/misc";
 import { getSession } from "@/lib/auth/session";
 import { getT } from "@/i18n/server";
-import { pageMetadata } from "@/lib/seo";
+import { authPageMetadata } from "@/lib/seo-brand";
 import { getBrand } from "@/lib/brand";
 import { siteConfig } from "@/config/site";
 
-export const metadata = pageMetadata({ title: "Log in", description: "Sign in to your SMSFLOW BD account.", path: "/login" });
+export const generateMetadata = () => authPageMetadata({ title: "Log in", description: "Sign in to your SMSFLOW BD account.", path: "/login" });
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const sp = await searchParams;

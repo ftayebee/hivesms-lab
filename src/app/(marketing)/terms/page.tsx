@@ -18,7 +18,7 @@ export default function TermsPage() {
           title: "Agreement",
           body: (
             <p>
-              These Terms govern your use of {S} (the &quot;Service&quot;), operated by [{siteConfig.legalName}], [registered address], Bangladesh. By creating an account or using the Service, including the API, you agree to these Terms on behalf of yourself and the organization you represent.
+              These Terms govern your use of {S} (the &quot;Service&quot;), operated by {siteConfig.legalName}, {siteConfig.contact.address}. By creating an account or using the Service, including the API, you agree to these Terms on behalf of yourself and the organization you represent.
             </p>
           ),
         },
