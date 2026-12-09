@@ -101,10 +101,10 @@ class ReportImportService
     {
         return Csv::bom()
             .Csv::line(['Sender ID', 'Mobile Number', 'Message', 'Sent At', 'Status', 'SMS Type', 'Delivered At', 'Error', 'Reference', 'Cost'])
-            .Csv::line(['MZSMS', '01712345678', 'Your OTP is 482913. It expires in 5 minutes.', '2026-11-20 10:15:00', 'Delivered', 'Transactional', '2026-11-20 10:15:07', '', 'ORD-1001', ''])
+            .Csv::line(['SMSFLOW', '01712345678', 'Your OTP is 482913. It expires in 5 minutes.', '2026-11-20 10:15:00', 'Delivered', 'Transactional', '2026-11-20 10:15:07', '', 'ORD-1001', ''])
             .Csv::line(['8809601000000', '01812345678', 'Eid offer: 20% off all items until Friday.', '20/11/2026 4:30 PM', 'Delivered', 'Promotional', '', '', '', '0.35'])
-            .Csv::line(['MZSMS', '01912345678', 'আপনার অর্ডার পাঠানো হয়েছে। ধন্যবাদ।', '2026-11-21 09:00', 'Failed', 'Transactional', '', 'Handset unreachable', 'ORD-1002', ''])
-            .Csv::line(['MZSMS', '01512345678', 'Your invoice INV-204 is due on 30 Nov.', '2026-11-21 11:45', 'Sent', '', '', '', '', '']);
+            .Csv::line(['SMSFLOW', '01912345678', 'আপনার অর্ডার পাঠানো হয়েছে। ধন্যবাদ।', '2026-11-21 09:00', 'Failed', 'Transactional', '', 'Handset unreachable', 'ORD-1002', ''])
+            .Csv::line(['SMSFLOW', '01512345678', 'Your invoice INV-204 is due on 30 Nov.', '2026-11-21 11:45', 'Sent', '', '', '', '', '']);
     }
 
     // ─── Preview / import ───

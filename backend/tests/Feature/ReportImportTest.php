@@ -36,12 +36,12 @@ class ReportImportTest extends TestCase
 
     private function sample(): string
     {
-        return "MZSMS,01712345678,Hello there,2026-11-20 10:15:00,Delivered,Transactional,2026-11-20 10:15:07,,ORD-1,\r\n"
+        return "SMSFLOW,01712345678,Hello there,2026-11-20 10:15:00,Delivered,Transactional,2026-11-20 10:15:07,,ORD-1,\r\n"
             ."8809601000000,+8801812345678,Eid offer,20/11/2026 4:30 PM,Sent,Promotional,,,,0.35\r\n"
-            ."MZSMS,01912345678,আপনার অর্ডার পাঠানো হয়েছে,2026-11-21 09:00,Failed,,,Handset unreachable,,\r\n"
-            ."MZSMS,12345,Bad number,2026-11-21 09:00,Delivered,,,,,\r\n"
-            ."MZSMS,01512345678,Bad time,yesterday,Delivered,,,,,\r\n"
-            ."MZSMS,01612345678,Bad status,2026-11-21 09:00,Queued,,,,,\r\n";
+            ."SMSFLOW,01912345678,আপনার অর্ডার পাঠানো হয়েছে,2026-11-21 09:00,Failed,,,Handset unreachable,,\r\n"
+            ."SMSFLOW,12345,Bad number,2026-11-21 09:00,Delivered,,,,,\r\n"
+            ."SMSFLOW,01512345678,Bad time,yesterday,Delivered,,,,,\r\n"
+            ."SMSFLOW,01612345678,Bad status,2026-11-21 09:00,Queued,,,,,\r\n";
     }
 
     public function test_template_preview_and_import_with_wallet_charge(): void
@@ -106,7 +106,7 @@ class ReportImportTest extends TestCase
     {
         $sa = $this->staff('SUPER_ADMIN');
         $t = $this->tenant('0');
-        $file = fn () => $this->csv("MZSMS,01712345678,Hello,2026-11-20 10:15,Delivered,,,,,5\r\n");
+        $file = fn () => $this->csv("SMSFLOW,01712345678,Hello,2026-11-20 10:15,Delivered,,,,,5\r\n");
 
         $this->post('/api/v1/admin/report-imports', ['organizationId' => $t['org']->id, 'file' => $file(), 'chargeWallet' => '1', 'currentPassword' => self::PW], $sa + ['Accept' => 'application/json'])
             ->assertStatus(402);

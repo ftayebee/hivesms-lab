@@ -1,6 +1,6 @@
 # 25 · Deploying on Namecheap shared hosting (Stellar plans)
 
-This guide runs MZ SMS on a Namecheap **Stellar / Stellar Plus / Stellar Business** shared hosting
+This guide runs SMSFLOW BD on a Namecheap **Stellar / Stellar Plus / Stellar Business** shared hosting
 account (cPanel on CloudLinux). It needs no VPS and no Docker. For a VPS use `docker-compose.yml`
 ([20-docker](20-docker.md)) or [04-deployment](04-deployment.md).
 
@@ -53,8 +53,8 @@ certificate) or install the PositiveSSL certificate. The app requires HTTPS in p
 
 cPanel → **MySQL® Databases**:
 
-1. Create a database, e.g. `USER_mzsms` (cPanel prefixes names with your user name).
-2. Create a user, e.g. `USER_mzsms`, with a long random password. Avoid `@ : / ? #`, or
+1. Create a database, e.g. `USER_smsflow` (cPanel prefixes names with your user name).
+2. Create a user, e.g. `USER_smsflow`, with a long random password. Avoid `@ : / ? #`, or
    URL-encode them in `DATABASE_URL` later.
 3. **Add user to database** → *ALL PRIVILEGES* (migrations need CREATE/ALTER/INDEX).
 
@@ -106,7 +106,7 @@ Create it from `backend/.env.example` in File Manager. Values to set:
 
 | Key | Value |
 |---|---|
-| `APP_NAME` | `"MZ SMS"` |
+| `APP_NAME` | `"SMSFLOW BD"` |
 | `APP_ENV` / `APP_DEBUG` | `production` / `false` |
 | `APP_URL` | `https://api.example.com` |
 | `APP_KEY` | generate once (`php artisan key:generate --force`, or locally and paste) |
@@ -191,12 +191,12 @@ cPanel → **Setup Node.js App** → *Create Application*:
 |---|---|
 | Node.js version | **24.x** |
 | Application mode | Production |
-| Application root | `mzsms-panel` (folder in your home directory, outside `public_html`) |
+| Application root | `smsflow-panel` (folder in your home directory, outside `public_html`) |
 | Application URL | `example.com` |
 | Application startup file | `server.js` |
 
-Create it, then **Stop App**. Upload `dist/panel-standalone.tar.gz` into `/home/USER/mzsms-panel/`
-with File Manager and *Extract* it there, so `/home/USER/mzsms-panel/server.js` exists. Do **not**
+Create it, then **Stop App**. Upload `dist/panel-standalone.tar.gz` into `/home/USER/smsflow-panel/`
+with File Manager and *Extract* it there, so `/home/USER/smsflow-panel/server.js` exists. Do **not**
 press *Run NPM Install*: the archive already contains its `node_modules`.
 
 ### 4.3 Environment variables
@@ -210,12 +210,12 @@ In the app's page → *Environment variables* → *Add Variable*, one per row:
 | `LARAVEL_API_URL` | `https://api.example.com/api/v1` |
 | `LARAVEL_FEATURES` | `all,dynamicSms,manualTopups,senderCatalog,reportImport` (only the modules switched on in step 3.3) |
 | `LARAVEL_API_TIMEOUT_MS` | `60000` |
-| `DATABASE_URL` | `mysql://USER_mzsms:PASSWORD@localhost:3306/USER_mzsms` (validated at startup) |
+| `DATABASE_URL` | `mysql://USER_smsflow:PASSWORD@localhost:3306/USER_smsflow` (validated at startup) |
 | `DATABASE_POOL_SIZE` | `3` |
 | `AUTH_SECRET`, `API_KEY_PEPPER`, `SETTINGS_ENCRYPTION_KEY`, `FRONTEND_PROXY_SECRET`, `CRON_SECRET` | from step 2, identical to Laravel |
 | `WORKER_IN_PROCESS` | `false` (Laravel's cron does the sending) |
 | `PAYMENT_PROVIDERS` | same as Laravel |
-| `LOCAL_DATA_DIR` | `/home/USER/mzsms-data` (absolute, outside the app folder) |
+| `LOCAL_DATA_DIR` | `/home/USER/smsflow-data` (absolute, outside the app folder) |
 | `LOG_LEVEL` | `info` |
 
 Then **Start App** (or *Restart* after any change). `https://example.com/api/health` should
@@ -235,7 +235,7 @@ content, SMS policy and provider, and in **Admin → Pricing** your real prices.
    `php artisan migrate --force` and the three `*:cache` commands. New migrations are additive,
    so the old panel keeps working against the new API.
 3. **Then the panel**: build and `npm run package:cpanel` in WSL, *Stop App*, delete the old
-   `.next/` and `node_modules/` in `mzsms-panel/`, extract the new archive, *Start App*.
+   `.next/` and `node_modules/` in `smsflow-panel/`, extract the new archive, *Start App*.
 4. Check `/api/health` on both, sign in, and watch the next cron minute (Admin → System health).
 
 ## 6. Backups
@@ -264,7 +264,7 @@ than once a minute.
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| Node app shows "Incomplete response" / 503 at once | wrong startup file, Node < 24, or a variable fails validation | startup file `server.js`; Node 24; read `/home/USER/mzsms-panel/stderr.log` (Passenger log) |
+| Node app shows "Incomplete response" / 503 at once | wrong startup file, Node < 24, or a variable fails validation | startup file `server.js`; Node 24; read `/home/USER/smsflow-panel/stderr.log` (Passenger log) |
 | `Error: Cannot find module '@node-rs/argon2-linux-x64-…'` | the panel was built on Windows/macOS | rebuild in WSL/Linux (step 4.1) |
 | Sign-in loops back to the login page | site opened over `http://`, or `APP_URL` ≠ real address | force HTTPS; fix `APP_URL` and rebuild |
 | Pages say "service temporarily unavailable" | Next.js cannot reach Laravel | `LARAVEL_API_URL`, the API's SSL, and `https://api.example.com/api/v1/health` |
