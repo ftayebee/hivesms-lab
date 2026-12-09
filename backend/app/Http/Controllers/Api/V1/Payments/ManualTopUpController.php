@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\SenderIds\SenderIdController;
 use App\Services\Payment\ManualTopUpService;
 use App\Services\Payment\PaymentMethodService;
 use App\Services\Platform\SettingsService;
+use App\Services\WhiteLabel\WhiteLabelService;
 use App\Support\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,16 +20,25 @@ use Illuminate\Http\Response;
  */
 class ManualTopUpController extends ApiController
 {
-    public function __construct(private readonly ManualTopUpService $topups, private readonly PaymentMethodService $methods) {}
+    public function __construct(
+        private readonly ManualTopUpService $topups,
+        private readonly PaymentMethodService $methods,
+        private readonly WhiteLabelService $whiteLabels,
+    ) {}
 
-    /** GET /app/payment-methods: active methods (receiving details only) + limits. */
+    /**
+     * GET /app/payment-methods: active methods (receiving details only) + limits. None for a white-label
+     * reseller's customer, who pays the reseller (docs/26), so our receiving accounts stay private.
+     */
     public function methods(Request $request, SettingsService $settings): JsonResponse
     {
-        $this->tenant($request)->requirePermission('billing:read');
+        $ctx = $this->tenant($request);
+        $ctx->requirePermission('billing:read');
         $billing = $settings->billingPolicy();
+        $methods = $this->whiteLabels->isResellerCustomer($ctx->organizationId) ? collect() : $this->methods->active();
 
         return $this->ok([
-            'methods' => $this->methods->active()->map(fn ($m) => PaymentMethodService::publicShape($m))->values(),
+            'methods' => $methods->map(fn ($m) => PaymentMethodService::publicShape($m))->values(),
             'policy' => [
                 'vatRatePercent' => $billing['vatRatePercent'], 'minimumTopUp' => $billing['minimumTopUp'], 'maximumTopUp' => $billing['maximumTopUp'],
                 'proofMaxBytes' => $settings->manualPaymentPolicy()['proofMaxBytes'],
@@ -39,7 +49,9 @@ class ManualTopUpController extends ApiController
     /** GET /app/payment-methods/{id}/qr: QR image of an ACTIVE method (served privately). */
     public function qr(Request $request, string $id): Response
     {
-        $this->tenant($request)->requirePermission('billing:read');
+        $ctx = $this->tenant($request);
+        $ctx->requirePermission('billing:read');
+        abort_if($this->whiteLabels->isResellerCustomer($ctx->organizationId), 404);
         $doc = $this->methods->qr($id, true);
 
         return response($doc['body'], 200, [

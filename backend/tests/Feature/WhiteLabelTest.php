@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Message;
 use App\Models\Organization;
+use App\Models\PaymentMethod;
 use App\Models\WalletTransaction;
 use App\Models\WhiteLabel;
 use App\Services\Messaging\DeliveryService;
@@ -206,6 +207,13 @@ class WhiteLabelTest extends TestCase
         $customer = $this->registerOn('sms.acme-example.com');
         $this->postJson('/api/v1/app/payments', ['amount' => '500', 'provider' => 'mock'], $customer['headers'])->assertStatus(403)
             ->assertJsonPath('error.message', 'Your balance is managed by Acme SMS. Contact them to add balance.');
+
+        // Our manual receiving accounts are not even shown to them; our own customers still see them.
+        config(['smsflow.features.manual_topups' => true]);
+        $method = PaymentMethod::query()->forceCreate(['type' => 'BKASH', 'displayName' => 'Our bKash', 'accountNumber' => '01700000000', 'minAmount' => 500, 'maxAmount' => 50000]);
+        $this->getJson('/api/v1/app/payment-methods', $customer['headers'])->assertOk()->assertJsonCount(0, 'data.methods');
+        $this->getJson("/api/v1/app/payment-methods/{$method->id}/qr", $customer['headers'])->assertNotFound();
+        $this->getJson('/api/v1/app/payment-methods', $this->tenant()['headers'])->assertOk()->assertJsonCount(1, 'data.methods');
     }
 
     public function test_everything_is_off_without_the_feature_switch(): void

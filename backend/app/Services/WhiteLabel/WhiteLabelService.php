@@ -331,6 +331,12 @@ class WhiteLabelService
         return ['balance' => Money::round((string) $tx->balanceAfter, 4), 'amount' => $amount, 'direction' => $direction];
     }
 
+    /** A reseller's customer pays the reseller: our payment methods are neither shown nor accepted. */
+    public function isResellerCustomer(string $organizationId): bool
+    {
+        return (bool) Organization::query()->whereKey($organizationId)->value('resellerId');
+    }
+
     /** Top-ups of a reseller's customer go through the reseller, never through our payment methods. */
     public function assertCanTopUp(string $organizationId): void
     {
