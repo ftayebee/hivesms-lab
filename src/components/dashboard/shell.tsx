@@ -2,7 +2,7 @@
 
 import { useTransition } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Dialog as D } from "radix-ui";
 import {
   BadgeCheck,
@@ -32,6 +32,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/shared/logo";
+import { GroupedSidebarNav, type SidebarGroup } from "@/components/shared/sidebar-nav";
 import { SheetContent } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/menu";
 import { Avatar } from "@/components/ui/misc";
@@ -39,7 +40,6 @@ import { dashboardNav, type NavIconName } from "@/config/dashboard-nav";
 import { useI18n } from "@/i18n/client";
 import { useBrand } from "@/components/shared/brand-context";
 import { LOCALE_LABELS, LOCALES } from "@/i18n";
-import { cn } from "@/lib/utils";
 import { useCloseOnNavigate } from "@/hooks/use-close-on-navigate";
 import { logoutAction, setLocaleAction, switchOrganizationAction } from "@/features/auth/actions";
 
@@ -59,6 +59,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   LifeBuoy,
   Settings,
   Globe,
+  Building2,
 };
 
 export interface ShellProps {
@@ -74,43 +75,16 @@ export interface ShellProps {
 }
 
 function SidebarNav({ permissions, features = [], onNavigate }: { permissions: readonly string[]; features?: readonly string[]; onNavigate?: () => void }) {
-  const pathname = usePathname();
   const { t } = useI18n();
-  return (
-    <nav aria-label="Dashboard" className="space-y-5">
-      {dashboardNav.map((group, gi) => {
-        const items = group.items.filter((i) => (!i.permission || permissions.includes(i.permission)) && (!i.feature || features.includes(i.feature)));
-        if (!items.length) return null;
-        return (
-          <div key={gi}>
-            {group.section && <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground/80">{t.dashboardNav[group.section]}</p>}
-            <ul className="space-y-0.5">
-              {items.map((item) => {
-                const Icon = ICONS[item.icon];
-                const active = item.href === "/dashboard" ? pathname === item.href : pathname.startsWith(item.href);
-                return (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      onClick={onNavigate}
-                      aria-current={active ? "page" : undefined}
-                      className={cn(
-                        "flex h-9 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors",
-                        active ? "bg-primary-soft text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                      )}
-                    >
-                      <Icon className="size-4 shrink-0" aria-hidden />
-                      {t.dashboardNav[item.key]}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        );
-      })}
-    </nav>
-  );
+  const groups: SidebarGroup[] = dashboardNav.map((g) => ({
+    id: g.id,
+    label: g.section ? t.dashboardNav[g.section] : undefined,
+    icon: g.icon ? ICONS[g.icon] : undefined,
+    links: g.items
+      .filter((i) => (!i.permission || permissions.includes(i.permission)) && (!i.feature || features.includes(i.feature)))
+      .map((i) => ({ href: i.href, label: t.dashboardNav[i.key], icon: ICONS[i.icon] })),
+  }));
+  return <GroupedSidebarNav groups={groups} storageKey="dashboard-nav" label="Dashboard" onNavigate={onNavigate} />;
 }
 
 function OrgSwitcher({ organization, organizations }: Pick<ShellProps, "organization" | "organizations">) {

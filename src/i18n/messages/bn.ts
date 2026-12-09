@@ -96,6 +96,10 @@ export const bn: DeepPartial<Messages> = {
     support: "সাপোর্ট",
     settings: "সেটিংস",
     notifications: "নোটিফিকেশন",
+    messaging: "মেসেজিং",
+    audience: "অডিয়েন্স",
+    billing: "বিলিং",
+    organization: "প্রতিষ্ঠান",
   },
   status: {
     QUEUED: "সারিতে",
