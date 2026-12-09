@@ -12,7 +12,7 @@ export function SiteFooter({ contact = siteConfig.contact }: { contact?: typeof 
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid gap-12 pb-14 pt-16 lg:grid-cols-[1.3fr_2fr]">
           <div className="max-w-sm">
-            <Logo />
+            <Logo tone="dark" />
             <p className="mt-4 text-sm leading-relaxed text-white/70">{siteConfig.description}</p>
             <address className="mt-6 space-y-2.5 text-sm not-italic text-white/80">
               <p className="flex items-start gap-2.5">

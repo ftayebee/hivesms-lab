@@ -9,18 +9,18 @@
   --background: #ffffff;
   --surface: #f6f8fb;
   --card: #ffffff;
-  --card-foreground: #0e1a36;
-  --foreground: #0e1a36;
+  --card-foreground: #051b47;
+  --foreground: #051b47;
   --muted: #eef2f7;
-  --muted-foreground: #445069;
+  --muted-foreground: #45547a;
   --border: #e2e7ef;
   --input: #d5dce7;
-  --primary: #1e3fa8;
-  --primary-hover: #19368f;
+  --primary: #0050f8;
+  --primary-hover: #0042d1;
   --primary-foreground: #ffffff;
-  --primary-soft: #eaf0ff;
-  --accent: #0b8a83;
-  --accent-soft: #e3f6f4;
+  --primary-soft: #e8f0ff;
+  --accent: #0071bc;
+  --accent-soft: #e2f5fd;
   --accent-foreground: #ffffff;
   --success: #15803d;
   --success-soft: #e8f6ed;
@@ -29,18 +29,18 @@
   --destructive: #c0262d;
   --destructive-soft: #fdecec;
   --destructive-foreground: #ffffff;
-  --ring: #1e3fa8;
+  --ring: #0050f8;
   /* Chart palette: validated (OKLCH band, chroma floor, CVD separation) for the light surface */
-  --chart-1: #2f55c8;
+  --chart-1: #1c5cf0;
   --chart-2: #0a968a;
   --chart-3: #d97706;
   --chart-4: #c2415d;
   --chart-5: #8a63d8;
   --viz-delivered: #16a061;
-  --viz-pending: #2f55c8;
+  --viz-pending: #1c5cf0;
   --viz-failed: #d4413b;
-  --shadow-color: 14 26 54;
-  --code-bg: #0e1a36;
+  --shadow-color: 5 27 71;
+  --code-bg: #051b47;
   --code-foreground: #e7ecf6;
 }
 
@@ -173,17 +173,19 @@
 /* Marketing site: premium surfaces and motion                        */
 /* ------------------------------------------------------------------ */
 :root {
-  --mk-ink: #060b22;
-  --mk-ink-2: #0b1438;
-  --mk-blue: #4f6cff;
-  --mk-teal: #22d3a6;
-  --mk-flow: linear-gradient(100deg, #4f6cff 0%, #3b82f6 45%, #14c4a0 100%);
+  --mk-ink: #020b26;
+  --mk-ink-2: #041743;
+  --mk-blue: #0a5cff;
+  --mk-teal: #00d7fb;
+  --mk-flow: linear-gradient(100deg, #1f6bff 0%, #0192fc 50%, #00d7fb 100%);
+  /* Buttons stay in the darker blues so white text keeps its contrast. */
+  --mk-flow-btn: linear-gradient(100deg, #0042d1 0%, #0050f8 45%, #0a7cf5 100%);
 }
 
 .mk-dark {
   background:
-    radial-gradient(60% 70% at 80% 10%, rgba(34, 211, 166, 0.16), transparent 60%),
-    radial-gradient(50% 60% at 10% 0%, rgba(79, 108, 255, 0.3), transparent 65%),
+    radial-gradient(60% 70% at 80% 10%, rgba(0, 215, 251, 0.14), transparent 60%),
+    radial-gradient(50% 60% at 10% 0%, rgba(0, 80, 248, 0.34), transparent 65%),
     linear-gradient(180deg, var(--mk-ink) 0%, var(--mk-ink-2) 100%);
   color: #fff;
 }
@@ -205,15 +207,15 @@
 .mk-btn {
   position: relative;
   isolation: isolate;
-  background: var(--mk-flow);
+  background: var(--mk-flow-btn);
   background-size: 160% 100%;
   color: #fff;
-  box-shadow: 0 10px 30px -10px rgba(79, 108, 255, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  box-shadow: 0 10px 30px -10px rgba(0, 80, 248, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.25);
   transition: background-position 400ms ease, box-shadow 300ms ease, transform 150ms ease;
 }
 .mk-btn:hover {
   background-position: 100% 0;
-  box-shadow: 0 14px 40px -10px rgba(34, 211, 166, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  box-shadow: 0 14px 40px -10px rgba(0, 170, 251, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 .mk-btn::after {
   content: "";
@@ -264,7 +266,7 @@ html[data-motion] .reveal[data-shown] {
   inset: -1px;
   z-index: -1;
   border-radius: inherit;
-  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), rgba(79, 108, 255, 0.55), rgba(34, 211, 166, 0.35) 40%, transparent 70%);
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), rgba(0, 80, 248, 0.55), rgba(0, 215, 251, 0.35) 40%, transparent 70%);
   opacity: 0;
   transition: opacity 300ms ease;
 }
@@ -275,7 +277,7 @@ html[data-motion] .reveal[data-shown] {
   z-index: -1;
   border-radius: inherit;
   background:
-    radial-gradient(500px circle at var(--mx, 50%) var(--my, 50%), rgba(79, 108, 255, 0.07), transparent 60%),
+    radial-gradient(500px circle at var(--mx, 50%) var(--my, 50%), rgba(0, 80, 248, 0.07), transparent 60%),
     var(--card);
 }
 .spotlight:hover::before {

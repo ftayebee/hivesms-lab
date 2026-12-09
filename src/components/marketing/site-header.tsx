@@ -45,7 +45,7 @@ export function SiteHeader() {
           )}
         >
           <Link href="/" className="shrink-0 rounded-md" aria-label="SMSFLOW BD home">
-            <Logo />
+            <Logo tone="auto" />
           </Link>
 
           <NM.Root className="relative hidden flex-1 lg:block" aria-label="Main">

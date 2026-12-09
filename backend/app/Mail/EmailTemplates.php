@@ -34,19 +34,19 @@ final class EmailTemplates
     {
         $e = fn (string $s) => self::esc($s);
         $rowsHtml = $rows ? '<table role="presentation" style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px">'.implode('', array_map(
-            fn ($r) => '<tr><td style="padding:8px 0;color:#52607A;border-bottom:1px solid #E2E7EF">'.$e($r[0]).'</td><td style="padding:8px 0;text-align:right;color:#0E1A36;border-bottom:1px solid #E2E7EF;font-weight:600">'.$e($r[1]).'</td></tr>',
+            fn ($r) => '<tr><td style="padding:8px 0;color:#52607A;border-bottom:1px solid #E2E7EF">'.$e($r[0]).'</td><td style="padding:8px 0;text-align:right;color:#051B47;border-bottom:1px solid #E2E7EF;font-weight:600">'.$e($r[1]).'</td></tr>',
             $rows,
         )).'</table>' : '';
-        $ctaHtml = $cta ? '<p style="margin:24px 0"><a href="'.$e($cta['url']).'" style="background:#1E3FA8;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600;display:inline-block">'.$e($cta['label']).'</a></p><p style="font-size:12px;color:#52607A">If the button does not work, copy this link:<br><span style="word-break:break-all">'.$e($cta['url']).'</span></p>' : '';
+        $ctaHtml = $cta ? '<p style="margin:24px 0"><a href="'.$e($cta['url']).'" style="background:#0050F8;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600;display:inline-block">'.$e($cta['label']).'</a></p><p style="font-size:12px;color:#52607A">If the button does not work, copy this link:<br><span style="word-break:break-all">'.$e($cta['url']).'</span></p>' : '';
         $paras = implode('', array_map(fn ($p) => '<p style="font-size:15px;line-height:1.6;margin:0 0 12px">'.$e($p).'</p>', $paragraphs));
         $foot = $footnote ? '<p style="font-size:13px;color:#52607A;margin-top:24px">'.$e($footnote).'</p>' : '';
         $site = self::site();
         $html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>'.$e($heading).'</title></head>'
-            .'<body style="margin:0;background:#F6F8FB;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#0E1A36">'
+            .'<body style="margin:0;background:#F6F8FB;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#051B47">'
             .'<span style="display:none;max-height:0;overflow:hidden">'.$e($preheader).'</span>'
             .'<table role="presentation" width="100%" style="padding:32px 16px"><tr><td align="center">'
             .'<table role="presentation" width="100%" style="max-width:560px;background:#ffffff;border:1px solid #E2E7EF;border-radius:12px;padding:32px"><tr><td>'
-            .'<p style="font-weight:700;font-size:16px;color:#1E3FA8;margin:0 0 24px">'.$e($site).'</p>'
+            .'<p style="font-weight:700;font-size:16px;color:#0050F8;margin:0 0 24px">'.$e($site).'</p>'
             .'<h1 style="font-size:20px;margin:0 0 16px">'.$e($heading).'</h1>'.$paras.$rowsHtml.$ctaHtml.$foot
             .'</td></tr></table>'
             .'<p style="font-size:12px;color:#52607A;margin-top:16px">'.$e((string) config('smsflow.site.legal_name')).' · '.$e((string) config('smsflow.site.address')).'<br>You received this email because of activity on your '.$e($site).' account.</p>'

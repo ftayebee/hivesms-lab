@@ -76,7 +76,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
                   brand.isWhiteLabel ? "Prepaid BDT wallet" : "BDT wallet with VAT invoices",
                 ].map((t) => (
                   <li key={t} className="flex gap-3">
-                    <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#2cc7b8]" aria-hidden />
+                    <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#00d7fb]" aria-hidden />
                     {t}
                   </li>
                 ))}

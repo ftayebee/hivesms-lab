@@ -22,20 +22,20 @@ function layout(input: LayoutInput): { html: string; text: string } {
     ? `<table role="presentation" style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px">${input.rows
         .map(
           ([k, v]) =>
-            `<tr><td style="padding:8px 0;color:#52607A;border-bottom:1px solid #E2E7EF">${esc(k)}</td><td style="padding:8px 0;text-align:right;color:#0E1A36;border-bottom:1px solid #E2E7EF;font-weight:600">${esc(v)}</td></tr>`,
+            `<tr><td style="padding:8px 0;color:#52607A;border-bottom:1px solid #E2E7EF">${esc(k)}</td><td style="padding:8px 0;text-align:right;color:#051B47;border-bottom:1px solid #E2E7EF;font-weight:600">${esc(v)}</td></tr>`,
         )
         .join("")}</table>`
     : "";
   const cta = input.cta
-    ? `<p style="margin:24px 0"><a href="${esc(input.cta.url)}" style="background:#1E3FA8;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600;display:inline-block">${esc(input.cta.label)}</a></p><p style="font-size:12px;color:#52607A">If the button does not work, copy this link:<br><span style="word-break:break-all">${esc(input.cta.url)}</span></p>`
+    ? `<p style="margin:24px 0"><a href="${esc(input.cta.url)}" style="background:#0050F8;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600;display:inline-block">${esc(input.cta.label)}</a></p><p style="font-size:12px;color:#52607A">If the button does not work, copy this link:<br><span style="word-break:break-all">${esc(input.cta.url)}</span></p>`
     : "";
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(input.heading)}</title></head>
-<body style="margin:0;background:#F6F8FB;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#0E1A36">
+<body style="margin:0;background:#F6F8FB;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#051B47">
 <span style="display:none;max-height:0;overflow:hidden">${esc(input.preheader)}</span>
 <table role="presentation" width="100%" style="padding:32px 16px"><tr><td align="center">
 <table role="presentation" width="100%" style="max-width:560px;background:#ffffff;border:1px solid #E2E7EF;border-radius:12px;padding:32px">
 <tr><td>
-<p style="font-weight:700;font-size:16px;color:#1E3FA8;margin:0 0 24px">${esc(siteConfig.name)}</p>
+<p style="font-weight:700;font-size:16px;color:#0050F8;margin:0 0 24px">${esc(siteConfig.name)}</p>
 <h1 style="font-size:20px;margin:0 0 16px">${esc(input.heading)}</h1>
 ${input.paragraphs.map((p) => `<p style="font-size:15px;line-height:1.6;margin:0 0 12px">${esc(p)}</p>`).join("")}
 ${rows}${cta}

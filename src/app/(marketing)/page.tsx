@@ -175,8 +175,8 @@ export default function HomePage() {
             </Link>
           </Reveal>
           {[
-            { icon: Zap, t: "OTP & alerts", b: "Codes and confirmations the moment your app needs them.", href: "/transactional-sms", tone: "from-[#4f6cff] to-[#3b82f6]" },
-            { icon: Code2, t: "SMS API", b: "One REST call. Scoped keys, safe retries, signed webhooks.", href: "/sms-api", tone: "from-[#14b8a6] to-[#22d3a6]" },
+            { icon: Zap, t: "OTP & alerts", b: "Codes and confirmations the moment your app needs them.", href: "/transactional-sms", tone: "from-[#0042d1] to-[#0a7cf5]" },
+            { icon: Code2, t: "SMS API", b: "One REST call. Scoped keys, safe retries, signed webhooks.", href: "/sms-api", tone: "from-[#0a7cf5] to-[#00b4e6]" },
           ].map((c, i) => (
             <Reveal key={c.t} delay={100 + i * 100}>
               <Spotlight className="group h-full rounded-3xl border border-border p-7 shadow-xs transition-shadow hover:shadow-lg">

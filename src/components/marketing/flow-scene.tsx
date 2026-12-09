@@ -82,8 +82,8 @@ export function FlowScene({ className }: { className?: string }) {
           void main() {
             vec2 c = gl_PointCoord - 0.5;
             float a = smoothstep(0.5, 0.0, length(c));
-            vec3 blue = vec3(0.31, 0.45, 1.0);
-            vec3 teal = vec3(0.13, 0.86, 0.68);
+            vec3 blue = vec3(0.0, 0.36, 1.0);
+            vec3 teal = vec3(0.0, 0.84, 0.98);
             vec3 col = mix(blue, teal, smoothstep(-1.5, 2.2, vH));
             gl_FragColor = vec4(col * 1.25, a * vFade);
           }`,
@@ -127,7 +127,7 @@ export function FlowScene({ className }: { className?: string }) {
           void main() {
             float d = length(gl_PointCoord - 0.5);
             float a = smoothstep(0.5, 0.0, d);
-            vec3 col = mix(vec3(0.35, 0.55, 1.0), vec3(0.75, 1.0, 0.95), vA);
+            vec3 col = mix(vec3(0.2, 0.5, 1.0), vec3(0.7, 0.96, 1.0), vA);
             gl_FragColor = vec4(col, a * vA);
           }`,
       });
@@ -139,9 +139,9 @@ export function FlowScene({ className }: { className?: string }) {
         c.width = c.height = 128;
         const g = c.getContext("2d")!;
         const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-        grd.addColorStop(0, "rgba(190,255,240,1)");
-        grd.addColorStop(0.25, "rgba(60,220,180,0.55)");
-        grd.addColorStop(1, "rgba(60,120,255,0)");
+        grd.addColorStop(0, "rgba(200,246,255,1)");
+        grd.addColorStop(0.25, "rgba(0,215,251,0.55)");
+        grd.addColorStop(1, "rgba(0,80,248,0)");
         g.fillStyle = grd;
         g.fillRect(0, 0, 128, 128);
         return new THREE.CanvasTexture(c);
@@ -153,7 +153,7 @@ export function FlowScene({ className }: { className?: string }) {
       const rings = [0, 1, 2].map(() => {
         const m = new THREE.Mesh(
           new THREE.RingGeometry(0.96, 1, 64),
-          new THREE.MeshBasicMaterial({ color: 0x5eead4, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+          new THREE.MeshBasicMaterial({ color: 0x38dbfb, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
         );
         m.position.copy(target);
         scene.add(m);

@@ -26,7 +26,7 @@ const err = (e: Err, k: string) => e?.[k];
 
 /** Brand name, colour, logo and the contacts shown to the reseller's customers. */
 function BrandFields({ wl, errors }: { wl?: WhiteLabel | null; errors: Err }) {
-  const [color, setColor] = useState(wl?.primaryColor ?? "#1e3fa8");
+  const [color, setColor] = useState(wl?.primaryColor ?? "#0050f8");
   return (
     <>
       <Field label="Brand name" required hint="Shown in the header, page titles and sign-in pages on your domain." error={err(errors, "brandName")}>

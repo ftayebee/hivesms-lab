@@ -6,9 +6,8 @@ import { siteConfig } from "@/config/site";
 import { useBrand } from "@/components/shared/brand-context";
 
 /**
- * SMSFLOW BD brand mark: a rounded message tile carrying the "SF" monogram, with a small accent dot
- * for the message tail. On a white-label domain (docs/26) the reseller's logo or name is shown
- * instead, read from the BrandProvider of the layout.
+ * Generic brand mark: a rounded tile with a brand's initials. Used for white-label resellers who
+ * have not uploaded a logo (docs/26). SMSFLOW BD itself uses the logo images in public/brand.
  */
 export function LogoMark({ className, initials = "SF" }: { className?: string; initials?: string }) {
   const id = useId();
@@ -43,7 +42,22 @@ function initialsOf(name: string): string {
   return ((words[0]?.[0] ?? "") + (words[1]?.[0] ?? words[0]?.[1] ?? "")).toUpperCase() || "SM";
 }
 
-export function Logo({ className, withText = true }: { className?: string; withText?: boolean }) {
+/**
+ * The SMSFLOW BD logo, or on a white-label domain (docs/26) the reseller's logo or name, read from
+ * the BrandProvider of the layout.
+ *
+ * tone: "light" for light backgrounds, "dark" for dark ones (white wordmark), "auto" follows the
+ * marketing header's on-dark variant (light-on-dark over a dark hero, see globals.css).
+ */
+export function Logo({
+  className,
+  withText = true,
+  tone = "light",
+}: {
+  className?: string;
+  withText?: boolean;
+  tone?: "light" | "dark" | "auto";
+}) {
   const brand = useBrand();
 
   if (brand?.isWhiteLabel) {
@@ -60,14 +74,26 @@ export function Logo({ className, withText = true }: { className?: string; withT
     );
   }
 
+  if (!withText) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- small static asset, no optimisation needed
+      <img src="/brand/smsflow-mark.png" alt={siteConfig.name} width={32} height={32} className={cn("size-8", className)} />
+    );
+  }
+
+  const img = (src: string, extra?: string) => (
+    // eslint-disable-next-line @next/next/no-img-element -- small static asset, no optimisation needed
+    <img src={src} alt={siteConfig.name} width={168} height={36} className={cn("h-9 w-auto", extra)} />
+  );
   return (
-    <span className={cn("inline-flex items-center gap-2", className)} aria-label={withText ? undefined : siteConfig.name}>
-      <LogoMark />
-      {withText && (
-        <span className="text-[15px] font-semibold tracking-tight">
-          SMSFLOW
-          <span className="ml-1 rounded bg-accent-soft px-1 py-px text-[11px] font-semibold text-accent">BD</span>
-        </span>
+    <span className={cn("inline-flex items-center", className)}>
+      {tone === "dark" && img("/brand/smsflow-logo-on-dark.png")}
+      {tone === "light" && img("/brand/smsflow-logo.png")}
+      {tone === "auto" && (
+        <>
+          {img("/brand/smsflow-logo.png", "on-dark:hidden")}
+          {img("/brand/smsflow-logo-on-dark.png", "hidden on-dark:block")}
+        </>
       )}
     </span>
   );
