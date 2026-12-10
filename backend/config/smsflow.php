@@ -146,6 +146,8 @@ return [
         'password_reset_per_ip' => ['limit' => 5, 'window' => 3600],
         'otp_per_user' => ['limit' => 5, 'window' => 3600],
         'public_form_per_ip' => ['limit' => 5, 'window' => 600],
+        // Shared live campaign reports refresh every few seconds while open.
+        'live_report_per_ip' => ['limit' => 240, 'window' => 60],
         'api_per_key' => ['limit' => (int) env('API_RATE_LIMIT_PER_MINUTE', 600), 'window' => 60],
         'api_send_per_key' => ['limit' => (int) env('API_SEND_RATE_LIMIT_PER_MINUTE', 120), 'window' => 60],
         'api_auth_failures_per_ip' => ['limit' => 30, 'window' => 300],

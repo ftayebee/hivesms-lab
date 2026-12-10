@@ -166,12 +166,15 @@
                 "resumedAt": "datetime(3) NULL",
                 "cancelledById": "char(36) NULL",
                 "cancelReason": "varchar(500) NULL",
-                "lastBatchAt": "datetime(3) NULL"
+                "lastBatchAt": "datetime(3) NULL",
+                "shareToken": "varchar(64) NULL",
+                "shareCreatedAt": "datetime(3) NULL"
             },
             "indexes": {
                 "PRIMARY": "UNIQUE(id)",
                 "campaigns_organizationId_createdAt_idx": "INDEX(organizationId,createdAt)",
                 "campaigns_senderIdId_fkey": "INDEX(senderIdId)",
+                "campaigns_shareToken_key": "UNIQUE(shareToken)",
                 "campaigns_status_scheduledAt_idx": "INDEX(status,scheduledAt)",
                 "campaigns_templateId_fkey": "INDEX(templateId)"
             },

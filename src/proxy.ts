@@ -23,6 +23,8 @@ const WHITE_LABEL_PATHS = [
   "/onboarding",
   "/dashboard",
   "/brand-logo",
+  // Shared live campaign reports (no sign-in).
+  "/live",
 ];
 
 function servedOnWhiteLabel(pathname: string): boolean {

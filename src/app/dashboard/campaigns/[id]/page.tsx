@@ -65,6 +65,8 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
   const statusLabel = (s: string) => t.status[s as keyof typeof t.status] ?? s;
   const pending = stats.queued + stats.sent;
   const finals = stats.delivered + stats.failed;
+  // Not charged yet: still a draft, in review, scheduled, or paused before it started.
+  const notCharged = c.status === "PENDING_REVIEW" || c.status === "SCHEDULED" || c.status === "DRAFT" || (c.status === "PAUSED" && !c.startedAt);
   const live = c.status === "PROCESSING" || (c.status === "COMPLETED" && stats.sent > 0) || c.status === "SCHEDULED";
   const canWrite = can(ctx, "campaigns:write") && can(ctx, "sms:send");
 
@@ -117,7 +119,9 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
       )}
       {c.status === "PAUSED" && (
         <Alert tone="warning" className="mb-6" title="Paused">
-          {formatNumber(stats.queued)} messages are waiting. Resume to continue sending.
+          {c.startedAt
+            ? `${formatNumber(stats.queued)} messages are waiting. Resume to continue from where it stopped: messages already sent are not sent or charged again.`
+            : "Paused before it started. Nothing has been sent or charged. Resume to put it back on its schedule."}
         </Alert>
       )}
 
@@ -129,10 +133,10 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
         <StatsCard label="Pending" value={formatNumber(pending)} icon={Clock} tone="primary" hint={stats.queued ? `${formatNumber(stats.queued)} in queue` : "Awaiting reports"} />
         <StatsCard
           label="Cost"
-          value={formatBDT(c.status === "PENDING_REVIEW" || c.status === "SCHEDULED" || c.status === "DRAFT" ? c.estimatedCost.toString() : c.actualCost.toString())}
+          value={formatBDT(notCharged ? c.estimatedCost.toString() : c.actualCost.toString())}
           icon={Coins}
           tone="warning"
-          hint={Number(c.refundedAmount) > 0 ? `${formatBDT(c.refundedAmount.toString())} refunded` : c.status === "DRAFT" || c.status === "SCHEDULED" || c.status === "PENDING_REVIEW" ? "Estimate" : "Charged"}
+          hint={Number(c.refundedAmount) > 0 ? `${formatBDT(c.refundedAmount.toString())} refunded` : notCharged ? "Estimate" : "Charged"}
         />
       </section>
 

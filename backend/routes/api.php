@@ -32,6 +32,7 @@ use App\Http\Controllers\Api\V1\Payments\ManualTopUpController;
 use App\Http\Controllers\Api\V1\Payments\PaymentController;
 use App\Http\Controllers\Api\V1\PublicController;
 use App\Http\Controllers\Api\V1\Reports\DashboardController;
+use App\Http\Controllers\Api\V1\Reports\CampaignReportController;
 use App\Http\Controllers\Api\V1\Reports\ReportController;
 use App\Http\Controllers\Api\V1\SenderIds\SenderIdController;
 use App\Http\Controllers\Api\V1\Sms\PublicApiController;
@@ -77,6 +78,7 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::post('abuse-reports', [PublicController::class, 'abuse'])->name('abuse');
         // White-label brand by host (docs/26): every page on a reseller domain asks; answers null when off.
         Route::get('brand', [WhiteLabelController::class, 'brand'])->name('brand');
+        Route::get('live-reports/{token}', [CampaignReportController::class, 'live'])->middleware('ratelimit:live_report_per_ip')->name('live-report');
         Route::get('brand/logo/{id}', [WhiteLabelController::class, 'logo'])->middleware('feature:white_label')->name('brand.logo');
     });
 
@@ -225,6 +227,8 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
             });
         });
         Route::get('campaigns/{id}/export', [CampaignController::class, 'export'])->middleware('tenant:reports:export')->name('campaigns.export');
+        Route::post('campaigns/{id}/share', [CampaignReportController::class, 'share'])->middleware('tenant:reports:export')->name('campaigns.share');
+        Route::delete('campaigns/{id}/share', [CampaignReportController::class, 'unshare'])->middleware('tenant:reports:export')->name('campaigns.unshare');
         Route::middleware('tenant:campaigns:write')->group(function (): void {
             Route::post('campaigns', [CampaignController::class, 'store'])->name('campaigns.store');
             Route::put('campaigns/{id}', [CampaignController::class, 'update'])->name('campaigns.update');
@@ -250,6 +254,8 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
             Route::get('reports/filters', [ReportController::class, 'filterOptions'])->name('reports.filters');
             Route::get('reports/campaigns', [ReportController::class, 'campaigns'])->name('reports.campaigns');
             Route::get('reports/messages', [ReportController::class, 'messages'])->name('reports.messages');
+            Route::get('reports/campaign-groups', [CampaignReportController::class, 'groups'])->name('reports.campaign-groups');
+            Route::get('reports/campaigns/{id}', [CampaignReportController::class, 'show'])->name('reports.campaign');
             Route::get('messages', [ReportController::class, 'messages'])->name('messages.index');
             Route::get('messages/{id}', [ReportController::class, 'message'])->name('messages.show');
         });

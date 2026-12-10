@@ -156,6 +156,33 @@ class CampaignTest extends TestCase
         $this->postJson('/api/v1/app/campaigns/submit', $this->compose(['scheduleMode' => 'later', 'scheduledAt' => '2026-10-07T10:00']), $t['headers'])->assertStatus(422)->assertJsonPath('error.details.field', 'scheduledAt');
     }
 
+    public function test_a_scheduled_campaign_can_be_paused_before_it_starts_and_resumed_onto_its_schedule(): void
+    {
+        $t = $this->tenant('10');
+        $id = $this->postJson('/api/v1/app/campaigns/submit', $this->compose(['scheduleMode' => 'later', 'scheduledAt' => '2026-10-07T15:30']), $t['headers'])->assertStatus(202)->json('data.id');
+        $this->postJson("/api/v1/app/campaigns/{$id}/pause", [], $t['headers'])->assertOk();
+
+        // Paused past its time: not launched, nothing sent or charged.
+        $this->travelTo(CarbonImmutable::parse('2026-10-07 15:31', 'Asia/Dhaka'));
+        app(WorkerService::class)->tick();
+        $this->assertSame('PAUSED', Campaign::query()->findOrFail($id)->status->value);
+        $this->assertSame(0, Message::query()->where('campaignId', $id)->count());
+        $this->assertSame('10.0000', $this->balance($t['org']));
+
+        // Resume puts it back on its (now past) schedule; the next tick launches it once.
+        $this->postJson("/api/v1/app/campaigns/{$id}/resume", [], $t['headers'])->assertOk();
+        $this->assertSame('SCHEDULED', Campaign::query()->findOrFail($id)->status->value);
+        app(WorkerService::class)->tick();
+        $this->assertContains(Campaign::query()->findOrFail($id)->status->value, ['PROCESSING', 'COMPLETED']);
+        $this->assertSame(3, Message::query()->where('campaignId', $id)->count());
+        $this->assertSame('8.8000', $this->balance($t['org']));
+
+        // Drafts and finished campaigns cannot be paused.
+        $this->travel(10)->seconds();
+        app(WorkerService::class)->tick();
+        $this->postJson("/api/v1/app/campaigns/{$id}/pause", [], $t['headers'])->assertStatus(409);
+    }
+
     public function test_draft_send_endpoint_and_double_submit_of_a_draft(): void
     {
         $t = $this->tenant('10');

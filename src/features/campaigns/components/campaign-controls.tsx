@@ -32,6 +32,11 @@ function useOp(id: string) {
   return { pending, run };
 }
 
+// Distinct colours so pause, resume and cancel are never confused.
+const PAUSE_STYLE = "border-warning/40 bg-warning-soft text-warning hover:bg-warning-soft/70";
+const RESUME_STYLE = "border-success/40 bg-success-soft text-success hover:bg-success-soft/70";
+const CANCEL_STYLE = "border-destructive/40 bg-destructive-soft text-destructive hover:bg-destructive-soft/70";
+
 /** Primary controls on the campaign detail page. */
 export function CampaignControls({ id, status, failedCount = 0 }: { id: string; status: string; failedCount?: number }) {
   const router = useRouter();
@@ -44,22 +49,22 @@ export function CampaignControls({ id, status, failedCount = 0 }: { id: string; 
           <Pencil /> Edit draft
         </Button>
       )}
-      {status === "PROCESSING" && (
-        <Button variant="secondary" onClick={() => run("pause")} loading={pending}>
-          <Pause /> Pause
-        </Button>
-      )}
-      {status === "PAUSED" && (
-        <Button onClick={() => run("resume")} loading={pending}>
-          <Play /> Resume
-        </Button>
-      )}
       <Button variant="secondary" onClick={() => run("duplicate")} disabled={pending}>
         <Copy /> Duplicate
       </Button>
       {failedCount > 0 && ["COMPLETED", "CANCELLED", "FAILED"].includes(status) && (
         <Button variant="secondary" onClick={() => run("resendFailed")} disabled={pending}>
           <RotateCcw /> Resend to failed ({failedCount})
+        </Button>
+      )}
+      {(status === "PROCESSING" || status === "SCHEDULED") && (
+        <Button variant="outline" className={PAUSE_STYLE} onClick={() => run("pause")} loading={pending}>
+          <Pause /> Pause campaign
+        </Button>
+      )}
+      {status === "PAUSED" && (
+        <Button variant="outline" className={RESUME_STYLE} onClick={() => run("resume")} loading={pending}>
+          <Play /> Resume campaign
         </Button>
       )}
       {cancellable && <CancelDialog pending={pending} onConfirm={(reason) => run("cancel", reason)} />}
@@ -96,7 +101,7 @@ export function CampaignRowMenu({ id, status, name }: { id: string; status: stri
             <Pencil /> Edit draft
           </DropdownMenuItem>
         )}
-        {status === "PROCESSING" && (
+        {(status === "PROCESSING" || status === "SCHEDULED") && (
           <DropdownMenuItem onSelect={() => run("pause")}>
             <Pause /> Pause
           </DropdownMenuItem>
@@ -128,7 +133,7 @@ function CancelDialog({ pending, onConfirm }: { pending: boolean; onConfirm: (re
   const [reason, setReason] = useState("");
   return (
     <>
-      <Button variant="secondary" disabled={pending} className="text-destructive" onClick={() => setOpen(true)}>
+      <Button variant="outline" disabled={pending} className={CANCEL_STYLE} onClick={() => setOpen(true)}>
         <XCircle /> Cancel campaign
       </Button>
       <Dialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>
