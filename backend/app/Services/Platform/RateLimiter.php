@@ -80,6 +80,16 @@ class RateLimiter
         return $h;
     }
 
+    /** Forgets every window of a key (e.g. a user who just proved who they are). Never throws. */
+    public function clear(string $key): void
+    {
+        try {
+            DB::table('rate_limit_buckets')->where('key', mb_substr($key, 0, 191))->delete();
+        } catch (Throwable $e) {
+            Log::error('rate limiter clear failed', ['key' => $key, 'error' => $e->getMessage()]);
+        }
+    }
+
     public function purgeExpired(): int
     {
         return DB::table('rate_limit_buckets')->where('expiresAt', '<', now()->format('Y-m-d H:i:s.v'))->delete();

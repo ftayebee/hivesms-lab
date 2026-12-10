@@ -127,12 +127,29 @@ class WhiteLabelController extends ApiController
     public function customers(Request $request): JsonResponse
     {
         $q = $request->validate(['q' => ['nullable', 'string', 'max:100']]);
-        $page = $this->wl->customers($this->tenant($request), $this->page($request), $q['q'] ?? null);
+        $ctx = $this->tenant($request);
+        $page = $this->wl->customers($ctx, $this->page($request), $q['q'] ?? null);
+        $shared = $this->wl->sharedSenderIds($ctx->organizationId, $page->getCollection()->pluck('id')->all());
 
         return $this->ok($page->getCollection()->map(fn (Organization $o) => [
-            'id' => $o->id, 'name' => $o->name, 'status' => $o->status->value, 'billingEmail' => $o->billingEmail,
+            'id' => $o->id, 'name' => $o->name, 'status' => $o->status->value, 'billingEmail' => $o->billingEmail, 'sharedSenderIds' => $shared[$o->id] ?? [],
             'balance' => Money::round((string) ($o->wallet?->balance ?? '0'), 4), 'createdAt' => Dhaka::iso($o->createdAt),
         ])->values(), 200, ['page' => $page->currentPage(), 'pageSize' => $page->perPage(), 'total' => $page->total(), 'totalPages' => $page->lastPage()]);
+    }
+
+    /** GET /app/white-label/sender-ids: the reseller's approved sender IDs they can share. */
+    public function senderIds(Request $request): JsonResponse
+    {
+        return $this->ok($this->wl->shareableSenderIds($this->tenant($request)));
+    }
+
+    /** PUT /app/white-label/customers/{id}/sender-ids {senderIds: [...]}: the complete new set. */
+    public function shareSenderIds(Request $request, string $id): JsonResponse
+    {
+        $data = $request->validate(['senderIds' => ['present', 'array', 'max:50'], 'senderIds.*' => ['string', 'max:36']]);
+        $r = $this->wl->shareSenderIds($this->tenant($request), $id, array_values($data['senderIds']));
+
+        return $this->ok($r, 200, ['message' => 'Sender IDs saved.']);
     }
 
     public function adjustCustomer(Request $request, string $id): JsonResponse

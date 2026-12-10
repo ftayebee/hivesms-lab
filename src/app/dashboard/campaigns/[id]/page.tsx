@@ -90,7 +90,7 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
                 </a>
               </Button>
             )}
-            {canWrite && <CampaignControls id={c.id} status={c.status} />}
+            {canWrite && <CampaignControls id={c.id} status={c.status} failedCount={stats.failed} />}
           </>
         }
       />

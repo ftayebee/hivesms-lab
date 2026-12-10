@@ -31,4 +31,9 @@ export function getMessages(locale: Locale): Messages {
   return m;
 }
 
+/** Fills {name}-style placeholders in a translated string. */
+export function fmt(text: string, vars: Record<string, string | number>): string {
+  return text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+}
+
 export type { Messages };

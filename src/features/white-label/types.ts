@@ -65,6 +65,15 @@ export interface ResellerCustomer {
   billingEmail: string | null;
   balance: string;
   createdAt: string;
+  /** Ids of the reseller's own sender IDs this customer may use. */
+  sharedSenderIds: string[];
+}
+
+/** One of the reseller's approved sender IDs, which they can share with customers. */
+export interface ShareableSenderId {
+  id: string;
+  value: string;
+  type: "MASKING" | "NON_MASKING";
 }
 
 export const WL_STATUS_LABEL: Record<WhiteLabelStatus, string> = {

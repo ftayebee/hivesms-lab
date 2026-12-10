@@ -93,12 +93,14 @@ Admin settings override the env value, so an existing `sms.provider` setting mus
   backoff, then fail with a refund. Fix the account quickly, because customers' messages are waiting on it.
 - **Possible duplicates.** The API has no client reference, so a message that times out after
   Automas accepted it is sent again on retry. Unreadable replies are not retried, for the same reason.
-- **Delivery reports not wired yet.** The public docs mention none, but the logged-in panel has
-  Developer Options → DLR Push Conf (a success URL and a fail URL). Its request format is undocumented,
-  so it needs capturing from a real send before an adapter can parse it. Until then the adapter declares
-  `hasDeliveryReports = false`, so messages stay `SUBMITTED` (shown as "Sent") and never become
-  `DELIVERED`, delivered counts stay 0, and no `message.delivered` webhook is sent. They are not
-  expired after 72 hours, since that would report every send as failed. Webhook requests get 401.
+- **Delivery reports (DLR Push).** The public docs mention none, but the logged-in panel has
+  Developer Options → DLR Push Conf (a success URL and a fail URL, payload undocumented). Set both to
+  `/api/v1/webhooks/sms/automas?token=<webhook signing secret>&result=delivered` and `…&result=failed`
+  (Admin → Settings shows the full URLs). The adapter accepts GET or POST, checks the token, takes the
+  outcome from `result` and the message id from the usual field names (`id`, `msgid`, `smsid`, …).
+  Each report is stored as an SMS webhook event; a push without a recognisable id is logged with its
+  field names so the format can be learned. `hasDeliveryReports` stays false, so messages are never
+  polled or expired after 72 hours: without pushes they stay `SUBMITTED` ("Accepted by provider").
 - **Balance.** The Laravel adapter reads `getbalancev3`, and Admin → Overview shows it with message
   counts. Automas has no price API, so counts use the rates in Costs & margins, or else the price list
   values in `config/smsflow.php` (Tk 0.50 masking, 0.22 non-masking, read 2026-11-01). Update those

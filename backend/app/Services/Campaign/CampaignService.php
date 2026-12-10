@@ -408,18 +408,34 @@ class CampaignService
         ];
     }
 
-    public function duplicate(TenantContext $ctx, string $id): Campaign
+    /**
+     * Copies a campaign as a new draft. With $failedOnly the draft is addressed only to the
+     * numbers whose messages failed (failed, rejected or expired), so they can be sent again after
+     * the customer reviews it; nothing is sent or charged until the draft is sent.
+     */
+    public function duplicate(TenantContext $ctx, string $id, bool $failedOnly = false): Campaign
     {
         $ctx->requirePermission('campaigns:write');
         $c = $this->owned($ctx, $id);
+        $audience = $c->audience;
+        $name = "{$c->name} (copy)";
+        if ($failedOnly) {
+            $numbers = Message::query()->where('campaignId', $id)->where('organizationId', $ctx->organizationId)
+                ->whereIn('status', ['FAILED', 'REJECTED', 'EXPIRED'])->distinct()->orderBy('to')->pluck('to')->all();
+            if (! $numbers) {
+                throw new AppException(ErrorCode::CONFLICT, 'No messages in this campaign failed, so there is nothing to resend.');
+            }
+            $audience = ['groupIds' => [], 'numbers' => $numbers];
+            $name = "{$c->name} (resend to failed)";
+        }
         $copy = Campaign::query()->forceCreate([
             'organizationId' => $ctx->organizationId,
-            'name' => mb_substr("{$c->name} (copy)", 0, 120),
+            'name' => mb_substr($name, 0, 120),
             'smsType' => $c->smsType->value, 'senderIdId' => $c->senderIdId, 'senderValue' => $c->senderValue, 'senderType' => $c->senderType->value,
             'templateId' => $c->templateId, 'message' => $c->message, 'encoding' => $c->encoding->value, 'segmentsPerMessage' => $c->segmentsPerMessage,
-            'audience' => $c->audience, 'status' => 'DRAFT', 'createdById' => $ctx->userId,
+            'audience' => $audience, 'status' => 'DRAFT', 'createdById' => $ctx->userId,
         ]);
-        $this->audit->log('campaign.duplicate', $ctx->actor(), $ctx->organizationId, 'campaign', $copy->id, ['from' => $id]);
+        $this->audit->log('campaign.duplicate', $ctx->actor(), $ctx->organizationId, 'campaign', $copy->id, ['from' => $id, 'failedOnly' => $failedOnly]);
 
         return $copy;
     }

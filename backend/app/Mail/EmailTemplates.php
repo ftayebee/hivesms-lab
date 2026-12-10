@@ -15,14 +15,49 @@ final class EmailTemplates
         return htmlspecialchars($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 
+    /** @var array{name: string, baseUrl: string, supportEmail: ?string}|null brand of the email being rendered (EmailBrand) */
+    private static ?array $brand = null;
+
+    /**
+     * Renders emails in a reseller's brand (null: ours). Links, names and contact details inside
+     * $render follow it.
+     *
+     * @template T
+     *
+     * @param  array{name: string, baseUrl: string, supportEmail: ?string}|null  $brand
+     * @param  callable(): T  $render
+     * @return T
+     */
+    public static function withBrand(?array $brand, callable $render): mixed
+    {
+        $previous = self::$brand;
+        self::$brand = $brand;
+        try {
+            return $render();
+        } finally {
+            self::$brand = $previous;
+        }
+    }
+
+    /** Where links in the email point: the reseller's domain or our site. */
+    public static function baseUrl(): string
+    {
+        return rtrim(self::$brand['baseUrl'] ?? (string) config('smsflow.frontend_url'), '/');
+    }
+
     private static function url(string $path): string
     {
-        return config('smsflow.frontend_url').$path;
+        return self::baseUrl().$path;
     }
 
     private static function site(): string
     {
-        return (string) config('smsflow.site.name');
+        return self::$brand['name'] ?? (string) config('smsflow.site.name');
+    }
+
+    private static function supportEmail(): string
+    {
+        return self::$brand ? (string) (self::$brand['supportEmail'] ?? '') : (string) config('smsflow.site.support_email');
     }
 
     /**
@@ -49,7 +84,7 @@ final class EmailTemplates
             .'<p style="font-weight:700;font-size:16px;color:#0050F8;margin:0 0 24px">'.$e($site).'</p>'
             .'<h1 style="font-size:20px;margin:0 0 16px">'.$e($heading).'</h1>'.$paras.$rowsHtml.$ctaHtml.$foot
             .'</td></tr></table>'
-            .'<p style="font-size:12px;color:#52607A;margin-top:16px">'.$e((string) config('smsflow.site.legal_name')).' · '.$e((string) config('smsflow.site.address')).'<br>You received this email because of activity on your '.$e($site).' account.</p>'
+            .'<p style="font-size:12px;color:#52607A;margin-top:16px">'.(self::$brand ? '' : $e((string) config('smsflow.site.legal_name')).' · '.$e((string) config('smsflow.site.address')).'<br>').'You received this email because of activity on your '.$e($site).' account.</p>'
             .'</td></tr></table></body></html>';
         $text = implode("\n", array_merge(
             [$heading, ''],
@@ -65,7 +100,8 @@ final class EmailTemplates
 
     private static function make(string $subject, string $tag, array $body): array
     {
-        return ['subject' => $subject, 'html' => $body['html'], 'text' => $body['text'], 'tag' => $tag];
+        return ['subject' => $subject, 'html' => $body['html'], 'text' => $body['text'], 'tag' => $tag]
+            + (self::$brand ? ['fromName' => self::$brand['name'], 'replyTo' => self::$brand['supportEmail']] : []);
     }
 
     public static function welcome(string $name): array
@@ -93,7 +129,7 @@ final class EmailTemplates
     {
         return self::make('Your password was changed', 'password-changed', self::layout('Your password was changed.', 'Your password was changed', [
             "Hi {$name}, the password for your account was just changed and other sessions were signed out.",
-        ], null, 'If this was not you, reset your password immediately and contact '.config('smsflow.site.support_email').'.'));
+        ], null, 'If this was not you, reset your password immediately and contact '.(self::supportEmail() ?: 'support').'.'));
     }
 
     public static function invitation(string $orgName, string $inviterName, string $roleName, string $link): array

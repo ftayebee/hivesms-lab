@@ -13,6 +13,7 @@ import { EmptyState, PageHeader, PermissionDenied } from "@/components/shared/st
 import { tenantWithPermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/context";
 import { getT } from "@/i18n/server";
+import { fmt } from "@/i18n";
 import { formatBDT, formatDate, formatDateTime, formatNumber, formatPercent } from "@/lib/format";
 import { parseRange } from "@/features/reports/range";
 import { loadDashboard } from "@/features/reports/dashboard";
@@ -36,25 +37,28 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const { totals, daily, spend, balance, recent, perf, txns } = await laravelPage(() => loadDashboard(ctx, range, canBilling));
   const firstName = session.user.name.split(" ")[0];
   const noData = totals.total === 0;
+  const h = t.home;
+  const presetKey = ({ today: "today", "7d": "d7", "30d": "d30", "90d": "d90" } as Record<string, "today" | "d7" | "d30" | "d90">)[range.key];
+  const rangeLabel = presetKey ? t.range[presetKey] : range.label;
 
   return (
     <>
       <PageHeader
-        title={`Welcome back, ${firstName}`}
-        description={`Activity for ${range.label.toLowerCase()} · Asia/Dhaka time`}
+        title={fmt(sp.welcome === "1" || sp.joined === "1" ? h.welcome : h.welcomeBack, { name: firstName })}
+        description={fmt(t.range.activityFor, { range: locale === "en" ? rangeLabel.toLowerCase() : rangeLabel })}
         actions={
           <>
             {can(ctx, "sms:send") && (
               <Button asChild>
                 <Link href="/dashboard/send">
-                  <Send /> Send SMS
+                  <Send /> {t.dashboardNav.send}
                 </Link>
               </Button>
             )}
             {can(ctx, "campaigns:write") && (
               <Button asChild variant="secondary">
                 <Link href="/dashboard/campaigns/new">
-                  <Megaphone /> New campaign
+                  <Megaphone /> {h.newCampaign}
                 </Link>
               </Button>
             )}
@@ -62,27 +66,27 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         }
       />
       {sp.welcome === "1" && (
-        <Alert tone="success" className="mb-6" title="Your account is ready">
-          Next: verify your email, add balance in Wallet, and send a test message to your own number.
+        <Alert tone="success" className="mb-6" title={h.readyTitle}>
+          {h.readyBody}
         </Alert>
       )}
       {sp.verified === "1" && (
         <Alert tone="success" className="mb-6">
-          Email verified. Thank you.
+          {h.emailVerified}
         </Alert>
       )}
       {balance && balance.balance.lt(balance.lowBalanceThreshold) && (
         <Alert
           tone="warning"
           className="mb-6"
-          title="Low balance"
+          title={h.lowBalance}
           action={
             <Button asChild size="sm" variant="secondary">
-              <Link href="/dashboard/wallet">Add balance</Link>
+              <Link href="/dashboard/wallet">{h.addBalance}</Link>
             </Button>
           }
         >
-          Your balance is {formatBDT(balance.balance.toString(), locale)}. Messages stop sending when it runs out.
+          {fmt(h.lowBalanceBody, { balance: formatBDT(balance.balance.toString(), locale) })}
         </Alert>
       )}
 
@@ -91,46 +95,46 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       </div>
 
       {balance && (
-        <section aria-label="Balance and SMS quantity" className="mb-4 grid gap-4 md:grid-cols-2">
+        <section aria-label={h.smsQuantity} className="mb-4 grid gap-4 md:grid-cols-2">
           <StatsCard
-            label="Current balance"
+            label={h.currentBalance}
             value={formatBDT(balance.balance.toString(), locale)}
             icon={Wallet}
             tone="accent"
-            hint={`${balance.planName} plan · ${formatBDT(balance.rate.toString(), locale)} per non-masking SMS`}
+            hint={fmt(h.planHint, { plan: balance.planName, rate: formatBDT(balance.rate.toString(), locale) })}
           />
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle>SMS Quantity</CardTitle>
-              <CardDescription>What your balance can send, counting single-part English messages. Bangla and long messages use more.</CardDescription>
+              <CardTitle>{h.smsQuantity}</CardTitle>
+              <CardDescription>{h.smsQuantityHint}</CardDescription>
             </CardHeader>
             <CardContent>
-              <SmsQuantity masking={formatNumber(balance.maskingCredits, locale)} nonMasking={formatNumber(balance.credits, locale)} />
+              <SmsQuantity masking={formatNumber(balance.maskingCredits, locale)} nonMasking={formatNumber(balance.credits, locale)} labels={{ masking: h.masking, nonMasking: h.nonMasking }} />
             </CardContent>
           </Card>
         </section>
       )}
 
-      <section aria-label="Key metrics" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatsCard label="Total SMS sent" value={formatNumber(totals.total, locale)} icon={Send} hint={`${formatNumber(totals.segments, locale)} segments`} />
-        <StatsCard label="Delivered" value={formatNumber(totals.delivered, locale)} icon={CheckCheck} tone="success" hint="Final delivery reports" />
-        <StatsCard label="Failed" value={formatNumber(totals.failed, locale)} icon={CircleAlert} tone="danger" hint="Failed, rejected or expired" />
-        <StatsCard label="Pending" value={formatNumber(totals.pending, locale)} icon={Clock} tone="primary" hint="Queued or awaiting report" />
-        <StatsCard label="Delivery rate" value={totals.deliveryRate === null ? "-" : formatPercent(totals.deliveryRate, locale)} icon={Percent} tone="success" hint="Delivered of final outcomes" />
-        {spend && <StatsCard label="Spending" value={formatBDT(spend.net.toString(), locale)} icon={Coins} tone="warning" hint={`${formatBDT(spend.refunded.toString(), locale)} refunded`} />}
-        {!balance && <StatsCard label="Campaigns" value={formatNumber(recent.length, locale)} icon={Megaphone} hint="Recent" />}
+      <section aria-label={h.totalSent} className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatsCard label={h.totalSent} value={formatNumber(totals.total, locale)} icon={Send} hint={fmt(h.segments, { count: formatNumber(totals.segments, locale) })} />
+        <StatsCard label={h.delivered} value={formatNumber(totals.delivered, locale)} icon={CheckCheck} tone="success" hint={h.deliveredHint} />
+        <StatsCard label={h.failed} value={formatNumber(totals.failed, locale)} icon={CircleAlert} tone="danger" hint={h.failedHint} />
+        <StatsCard label={h.pending} value={formatNumber(totals.pending, locale)} icon={Clock} tone="primary" hint={h.pendingHint} />
+        <StatsCard label={h.deliveryRate} value={totals.deliveryRate === null ? "-" : formatPercent(totals.deliveryRate, locale)} icon={Percent} tone="success" hint={h.deliveryRateHint} />
+        {spend && <StatsCard label={h.spending} value={formatBDT(spend.net.toString(), locale)} icon={Coins} tone="warning" hint={fmt(h.refunded, { amount: formatBDT(spend.refunded.toString(), locale) })} />}
+        {!balance && <StatsCard label={h.campaigns} value={formatNumber(recent.length, locale)} icon={Megaphone} hint={h.recent} />}
       </section>
 
       {noData ? (
         <Card className="mt-6">
           <EmptyState
             icon={Send}
-            title="No messages in this period"
-            description="Send a message or launch a campaign, and delivery statistics will appear here."
+            title={h.noMessages}
+            description={h.noMessagesBody}
             action={
               can(ctx, "sms:send") ? (
                 <Button asChild>
-                  <Link href="/dashboard/send">Send your first SMS</Link>
+                  <Link href="/dashboard/send">{h.sendFirst}</Link>
                 </Button>
               ) : undefined
             }
@@ -140,8 +144,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         <div className="mt-6 grid gap-6 xl:grid-cols-3 [&>*]:min-w-0">
           <Card className="xl:col-span-2">
             <CardHeader>
-              <CardTitle>SMS usage over time</CardTitle>
-              <CardDescription>Messages created per day, by current delivery status</CardDescription>
+              <CardTitle>{h.usageTitle}</CardTitle>
+              <CardDescription>{h.usageHint}</CardDescription>
             </CardHeader>
             <CardContent>
               <UsageChart data={daily} />
@@ -149,14 +153,14 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>Delivery status</CardTitle>
-              <CardDescription>{formatNumber(totals.total, locale)} messages</CardDescription>
+              <CardTitle>{h.deliveryStatus}</CardTitle>
+              <CardDescription>{fmt(h.messagesCount, { count: formatNumber(totals.total, locale) })}</CardDescription>
             </CardHeader>
             <CardContent>
-              <StatusBreakdown delivered={totals.delivered} pending={totals.pending} failed={totals.failed} />
+              <StatusBreakdown delivered={totals.delivered} pending={totals.pending} failed={totals.failed} locale={locale} labels={{ delivered: h.delivered, pending: h.pending, failed: h.failed, empty: h.noMessages }} />
               <Button asChild variant="link" className="mt-4">
                 <Link href={`/dashboard/reports?range=${range.key}`}>
-                  Open reports <ArrowRight />
+                  {h.openReports} <ArrowRight />
                 </Link>
               </Button>
             </CardContent>
@@ -164,8 +168,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           {spend && (
             <Card className="xl:col-span-2">
               <CardHeader>
-                <CardTitle>Spending</CardTitle>
-                <CardDescription>Message charges per day, after refunds</CardDescription>
+                <CardTitle>{h.spending}</CardTitle>
+                <CardDescription>{h.spendHint}</CardDescription>
               </CardHeader>
               <CardContent>
                 <SpendChart data={daily} />
@@ -174,8 +178,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           )}
           <Card className={spend ? "" : "xl:col-span-3"}>
             <CardHeader>
-              <CardTitle>Campaign performance</CardTitle>
-              <CardDescription>Campaigns started in this period</CardDescription>
+              <CardTitle>{h.campaignPerformance}</CardTitle>
+              <CardDescription>{h.campaignPerformanceHint}</CardDescription>
             </CardHeader>
             <CardContent>
               {perf.length ? (
@@ -183,7 +187,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                   data={perf.map((c) => ({ name: c.name, delivered: c.deliveredCount, failed: c.failedCount, pending: Math.max(0, c.submittedCount - c.deliveredCount - c.failedCount) }))}
                 />
               ) : (
-                <p className="py-8 text-center text-sm text-muted-foreground">No campaigns started in this period.</p>
+                <p className="py-8 text-center text-sm text-muted-foreground">{h.noCampaignsPeriod}</p>
               )}
             </CardContent>
           </Card>
@@ -193,7 +197,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       <div className="mt-6 grid gap-6 xl:grid-cols-2 [&>*]:min-w-0">
         <Card>
           <CardHeader className="flex-row items-center justify-between">
-            <CardTitle>Recent campaigns</CardTitle>
+            <CardTitle>{h.recentCampaigns}</CardTitle>
             <Link href="/dashboard/campaigns" className="text-sm font-medium text-primary hover:underline">
               {t.common.viewAll}
             </Link>
@@ -218,21 +222,21 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                         </span>
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        {c.scheduledAt && c.status === "SCHEDULED" ? `Scheduled ${formatDateTime(c.scheduledAt, locale)}` : `Created ${formatDate(c.createdAt, locale)}`}
+                        {c.scheduledAt && c.status === "SCHEDULED" ? fmt(h.scheduled, { date: formatDateTime(c.scheduledAt, locale) }) : fmt(h.createdOn, { date: formatDate(c.createdAt, locale) })}
                       </p>
                     </li>
                   );
                 })}
               </ul>
             ) : (
-              <EmptyState icon={Megaphone} title="No campaigns yet" description="Create a campaign to message a contact group." className="py-8" />
+              <EmptyState icon={Megaphone} title={h.noCampaigns} description={h.noCampaignsBody} className="py-8" />
             )}
           </CardContent>
         </Card>
         {canBilling && (
           <Card>
             <CardHeader className="flex-row items-center justify-between">
-              <CardTitle>Recent transactions</CardTitle>
+              <CardTitle>{h.recentTransactions}</CardTitle>
               <Link href="/dashboard/transactions" className="text-sm font-medium text-primary hover:underline">
                 {t.common.viewAll}
               </Link>
@@ -257,7 +261,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                   ))}
                 </ul>
               ) : (
-                <EmptyState icon={Wallet} title="No transactions yet" description="Top-ups, charges and refunds will appear here." className="py-8" />
+                <EmptyState icon={Wallet} title={h.noTransactions} description={h.noTransactionsBody} className="py-8" />
               )}
             </CardContent>
           </Card>

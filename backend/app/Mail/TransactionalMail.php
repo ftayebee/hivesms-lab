@@ -5,6 +5,7 @@ namespace App\Mail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
+use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
@@ -28,17 +29,26 @@ class TransactionalMail extends Mailable implements ShouldQueue
         public readonly string $htmlBody,
         public readonly string $plain,
         public readonly string $tag = 'email',
+        public readonly ?string $fromName = null,
+        public readonly ?string $replyToAddress = null,
     ) {}
 
     /** @param array{subject: string, html: string, text: string, tag: string} $email */
     public static function fromTemplate(array $email): self
     {
-        return new self($email['subject'], $email['html'], $email['text'], $email['tag']);
+        return new self($email['subject'], $email['html'], $email['text'], $email['tag'], $email['fromName'] ?? null, $email['replyTo'] ?? null);
     }
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: $this->mailSubject, tags: [$this->tag]);
+        // A reseller's brand sends under its own name (our sending address keeps SPF/DKIM valid) and
+        // replies go to the reseller's support address.
+        return new Envelope(
+            from: $this->fromName ? new Address((string) config('mail.from.address'), $this->fromName) : null,
+            replyTo: $this->replyToAddress ? [new Address($this->replyToAddress)] : [],
+            subject: $this->mailSubject,
+            tags: [$this->tag],
+        );
     }
 
     public function content(): Content

@@ -25,15 +25,19 @@ interface Entry {
   assignments: Array<{ organizationId: string; name: string | null; isDefault: boolean }>;
 }
 
-/** Customers for the assignment picker (first 500, newest first). */
+/** Customers for the assignment picker (first 500, newest first), labelled by white-label role. */
 async function customers() {
-  const out: { id: string; name: string }[] = [];
+  const raw: { id: string; name: string; reseller_id: string | null; is_reseller: boolean }[] = [];
   for (let page = 1; page <= 25; page++) {
-    const res = await laravel.get<Array<{ id: string; name: string }>>("admin/customers", { page });
-    out.push(...res.data.map((o) => ({ id: o.id, name: o.name })));
+    const res = await laravel.get<typeof raw>("admin/customers", { page });
+    raw.push(...res.data);
     if (res.data.length === 0 || page >= Number(res.meta.totalPages ?? 1)) break;
   }
-  return out;
+  const names = new Map(raw.map((o) => [o.id, o.name]));
+  return raw.map((o) => ({
+    id: o.id,
+    name: o.is_reseller ? `${o.name} (reseller)` : o.reseller_id ? `${o.name} (customer of ${names.get(o.reseller_id) ?? "a reseller"})` : o.name,
+  }));
 }
 
 /** Provider sender IDs and which customers may use them (docs/22 §5). */
@@ -46,7 +50,7 @@ export default async function SenderCatalogPage() {
     <>
       <PageHeader
         title="Sender catalog"
-        description="Sender IDs available on the SMS provider account. Assign one to any number of customers; it then appears as approved in their sender list. Providers without a listing API (Automas) are maintained here by hand."
+        description="Sender IDs available on the SMS provider account. Assign one to any number of customers and resellers, and give a customer as many as you like; it then appears as approved in their sender list. Resellers can pass theirs on to their own customers from their White label page. Providers without a listing API (Automas) are maintained here by hand."
       />
       <Card className="mb-4">
         <CardContent className="pt-5">

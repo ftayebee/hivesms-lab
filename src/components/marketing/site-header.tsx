@@ -39,7 +39,7 @@ export function SiteHeader() {
       <header className="site-bar sticky top-0 z-40 h-[4.5rem] w-full px-3 pt-3 sm:px-4" data-top={scrolled ? undefined : ""}>
         <div
           className={cn(
-            "mx-auto flex h-14 max-w-7xl items-center gap-6 rounded-full border border-border/80 bg-background/80 px-3 pl-5 text-foreground backdrop-blur-xl transition-[background-color,border-color,box-shadow,color] duration-300",
+            "mx-auto flex h-14 max-w-7xl items-center gap-3 rounded-full border border-border/80 bg-background/80 px-3 pl-5 text-foreground backdrop-blur-xl transition-[background-color,border-color,box-shadow,color] duration-300",
             "on-dark:border-white/10 on-dark:bg-white/[0.04] on-dark:text-white on-dark:shadow-none",
             scrolled ? "shadow-[0_8px_30px_-12px_rgb(var(--shadow-color)/0.25)]" : "shadow-none",
           )}
@@ -48,12 +48,12 @@ export function SiteHeader() {
             <Logo tone="auto" />
           </Link>
 
-          <NM.Root className="relative hidden flex-1 lg:block" aria-label="Main">
+          <NM.Root className="relative hidden min-w-0 flex-1 lg:block xl:ml-3" aria-label="Main">
             <NM.List className="flex items-center gap-0.5">
               {mainNav.map((group) =>
                 group.items ? (
                   <NM.Item key={group.labelKey}>
-                    <NM.Trigger className={"group inline-flex h-9 items-center gap-1 rounded-full px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground data-[state=open]:text-foreground on-dark:text-white/75 on-dark:hover:bg-white/10 on-dark:hover:text-white on-dark:data-[state=open]:text-white"}>
+                    <NM.Trigger className={"group inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-sm font-medium xl:px-3 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground data-[state=open]:text-foreground on-dark:text-white/75 on-dark:hover:bg-white/10 on-dark:hover:text-white on-dark:data-[state=open]:text-white"}>
                       {t.nav[group.labelKey]}
                       <ChevronDown className="size-3.5 transition-transform duration-200 group-data-[state=open]:rotate-180" aria-hidden />
                     </NM.Trigger>
@@ -66,7 +66,7 @@ export function SiteHeader() {
                     <NM.Link asChild active={pathname === group.href}>
                       <Link
                         href={group.href!}
-                        className="inline-flex h-9 items-center rounded-full px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground data-[active]:text-foreground on-dark:text-white/75 on-dark:hover:bg-white/10 on-dark:hover:text-white on-dark:data-[active]:text-white"
+                        className="inline-flex h-9 items-center whitespace-nowrap rounded-full px-2.5 text-sm font-medium xl:px-3 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground data-[active]:text-foreground on-dark:text-white/75 on-dark:hover:bg-white/10 on-dark:hover:text-white on-dark:data-[active]:text-white"
                       >
                         {t.nav[group.labelKey]}
                       </Link>
@@ -77,11 +77,11 @@ export function SiteHeader() {
             </NM.List>
           </NM.Root>
 
-          <div className="ml-auto hidden items-center gap-2 lg:flex">
+          <div className="ml-auto hidden shrink-0 items-center gap-1 lg:flex xl:gap-2">
             <Button asChild variant="ghost" className="rounded-full on-dark:text-white on-dark:hover:bg-white/10">
               <Link href="/login">{t.nav.login}</Link>
             </Button>
-            <Button asChild className="mk-btn h-10 rounded-full px-5">
+            <Button asChild className="mk-btn h-10 rounded-full px-4 xl:px-5">
               <Link href="/register">
                 {t.nav.getStarted} <ArrowRight />
               </Link>

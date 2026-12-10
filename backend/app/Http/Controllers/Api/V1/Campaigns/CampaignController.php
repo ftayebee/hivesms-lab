@@ -142,7 +142,10 @@ class CampaignController extends ApiController
 
     public function duplicate(Request $request, string $id): JsonResponse
     {
-        return $this->resource($request, CampaignResource::class, $this->campaigns->duplicate($this->tenant($request), $id), 201, ['message' => 'Copied as a new draft.']);
+        $failedOnly = $request->boolean('failedOnly');
+        $copy = $this->campaigns->duplicate($this->tenant($request), $id, $failedOnly);
+
+        return $this->resource($request, CampaignResource::class, $copy, 201, ['message' => $failedOnly ? 'Draft created for the failed numbers.' : 'Copied as a new draft.']);
     }
 
     public function retry(Request $request, string $id): JsonResponse

@@ -153,10 +153,53 @@ class AutomasProviderTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_declares_no_delivery_reports_and_refuses_all_webhooks(): void
+    public function test_is_never_polled_and_refuses_webhooks_without_the_secret(): void
     {
         $this->assertFalse($this->provider()->hasDeliveryReports());
         $this->assertFalse($this->provider()->verifyWebhook(new WebhookRequest([], '{}', [])));
+        $this->assertFalse($this->provider()->verifyWebhook(new WebhookRequest([], '{}', ['token' => ''])));
+        $withSecret = new AutomasSmsProvider('k', 15, 's3cret');
+        $this->assertFalse($withSecret->verifyWebhook(new WebhookRequest([], '{}', ['token' => 'wrong'])));
+        $this->assertTrue($withSecret->verifyWebhook(new WebhookRequest([], '{}', ['token' => 's3cret'])));
+    }
+
+    public function test_parses_dlr_pushes_from_the_success_and_fail_urls_in_any_shape(): void
+    {
+        $p = new AutomasSmsProvider('k', 15, 's');
+        $get = $p->parseDeliveryWebhook(new WebhookRequest([], '', ['token' => 's', 'result' => 'delivered', 'MsgID' => '296334', 'msisdn' => '8801712345678']));
+        $this->assertSame([['DELIVERED', '296334']], array_map(fn ($e) => [$e->status, $e->providerMessageId], $get));
+
+        $form = $p->parseDeliveryWebhook(new WebhookRequest(['content-type' => 'application/x-www-form-urlencoded'], 'smsid=7&status=UNDELIV', ['token' => 's', 'result' => 'failed']));
+        $this->assertSame('FAILED', $form[0]->status);
+        $this->assertSame('AUTOMAS_DLR_UNDELIV', $form[0]->errorCode);
+
+        $json = $p->parseDeliveryWebhook(new WebhookRequest(['content-type' => 'application/json'], '{"response":[{"id":1,"status":"DELIVRD"},{"id":2,"status":"UNDELIV"}]}', ['token' => 's']));
+        $this->assertSame(['DELIVERED', 'FAILED'], array_map(fn ($e) => $e->status, $json));
+
+        // No id: nothing to apply (the field names are logged so the format can be learned).
+        $this->assertSame([], $p->parseDeliveryWebhook(new WebhookRequest([], '', ['token' => 's', 'result' => 'delivered', 'foo' => 'bar'])));
+    }
+
+    public function test_a_dlr_push_moves_the_message_to_delivered_or_failed(): void
+    {
+        config(['smsflow.sms.provider' => 'automas', 'smsflow.sms.provider_api_key' => 'k', 'smsflow.sms.provider_webhook_secret' => 'dlr-secret']);
+        app(SettingsService::class)->clearCache();
+        Http::fake([self::URL => Http::sequence()->push(['response' => [['status' => 0, 'id' => 501]]])->push(['response' => [['status' => 0, 'id' => 502]]])]);
+
+        $t = $this->tenant('10');
+        $k = $this->apiKey($t['org']);
+        $a = $this->postJson('/api/v1/sms/send', ['to' => '01712345678', 'message' => 'one'], $k['headers'])->assertStatus(202)->json('data.message_id');
+        $b = $this->postJson('/api/v1/sms/send', ['to' => '01712345679', 'message' => 'two'], $k['headers'])->assertStatus(202)->json('data.message_id');
+        app(DispatcherService::class)->processQueue();
+
+        $this->getJson('/api/v1/webhooks/sms/automas?result=delivered&msgid=501')->assertStatus(401);
+        $this->getJson('/api/v1/webhooks/sms/automas?token=dlr-secret&result=delivered&msgid=501')->assertOk()->assertJsonPath('applied', 1);
+        $this->postJson('/api/v1/webhooks/sms/automas?token=dlr-secret&result=failed', ['id' => '502', 'status' => 'UNDELIV'])->assertOk()->assertJsonPath('applied', 1);
+        // A replayed push changes nothing.
+        $this->getJson('/api/v1/webhooks/sms/automas?token=dlr-secret&result=delivered&msgid=501')->assertOk()->assertJsonPath('applied', 0);
+
+        $this->assertSame('DELIVERED', Message::query()->find($a)->status->value);
+        $this->assertSame('FAILED', Message::query()->find($b)->status->value);
     }
 
     public function test_is_registered_and_resolved_from_settings_with_the_stored_key(): void

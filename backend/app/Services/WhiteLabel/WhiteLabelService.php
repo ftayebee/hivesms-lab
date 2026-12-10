@@ -6,6 +6,7 @@ use App\Auth\AdminContext;
 use App\Auth\TenantContext;
 use App\Exceptions\AppException;
 use App\Models\Organization;
+use App\Models\SenderId;
 use App\Models\WhiteLabel;
 use App\Services\Platform\AuditLogger;
 use App\Services\Platform\NotificationService;
@@ -189,8 +190,13 @@ class WhiteLabelService
 
         $fees = $this->fees();
         $stored = $logo ? $this->storeLogo($org->id, $logo) : null;
+        // One row per organisation: a new application after a cancelled or rejected one reuses it, so it must
+        // read as a new request (submitted now, nothing from the old review) rather than the old one reopened.
         $wl = $existing ?? new WhiteLabel;
         $oldLogo = $wl->logoPath;
+        if ($existing) {
+            $wl->forceFill(['createdAt' => now()]);
+        }
         $wl->forceFill([
             'organizationId' => $org->id,
             'status' => 'PENDING',
@@ -303,6 +309,101 @@ class WhiteLabelService
             ->with(['wallet:id,organizationId,balance'])
             ->orderByDesc('createdAt')
             ->paginate(20, ['id', 'name', 'status', 'billingEmail', 'createdAt'], 'page', $page);
+    }
+
+    /**
+     * The reseller's approved sender IDs, which they may share with their customers.
+     *
+     * @return list<array{id: string, value: string, type: string}>
+     */
+    public function shareableSenderIds(TenantContext $ctx): array
+    {
+        $ctx->requirePermission('billing:read');
+
+        return SenderId::query()->where('organizationId', $ctx->organizationId)->where('status', 'APPROVED')
+            ->orderBy('type')->orderBy('value')->get(['id', 'value', 'type'])
+            ->map(fn (SenderId $s) => ['id' => $s->id, 'value' => $s->value, 'type' => $s->type->value])->values()->all();
+    }
+
+    /**
+     * Which of the reseller's sender IDs each listed customer currently has (ids of the reseller's rows).
+     *
+     * @param  list<string>  $customerIds
+     * @return array<string, list<string>>
+     */
+    public function sharedSenderIds(string $resellerId, array $customerIds): array
+    {
+        if (! $customerIds) {
+            return [];
+        }
+        $own = SenderId::query()->where('organizationId', $resellerId)->pluck('id')->all();
+
+        return SenderId::query()->whereIn('organizationId', $customerIds)->whereIn('sharedFromId', $own ?: ['-'])->where('status', 'APPROVED')
+            ->get(['organizationId', 'sharedFromId'])->groupBy('organizationId')
+            ->map(fn ($rows) => $rows->pluck('sharedFromId')->values()->all())->all();
+    }
+
+    /**
+     * Sets exactly which of the reseller's approved sender IDs one of their customers may use
+     * (any number, idempotent). Shared IDs appear as approved in the customer's sender list; ones
+     * taken away are suspended. A sender ID the customer got approved by itself is never touched.
+     *
+     * @param  list<string>  $senderIds  ids of the reseller's sender_ids rows
+     * @return array{shared: list<string>, removed: list<string>}
+     */
+    public function shareSenderIds(TenantContext $ctx, string $customerId, array $senderIds): array
+    {
+        $ctx->requirePermission('billing:manage');
+        $ctx->assertActive();
+        $customer = Organization::query()->where('resellerId', $ctx->organizationId)->find($customerId, ['id', 'name']);
+        if (! $customer) {
+            throw new AppException(ErrorCode::NOT_FOUND, 'Customer not found.');
+        }
+        $senderIds = array_values(array_unique($senderIds));
+        $parents = SenderId::query()->where('organizationId', $ctx->organizationId)->where('status', 'APPROVED')->whereIn('id', $senderIds ?: ['-'])->get();
+        if ($parents->count() !== count($senderIds)) {
+            throw new AppException(ErrorCode::VALIDATION_ERROR, 'You can only share sender IDs that are approved for your own account.', ['field' => 'senderIds']);
+        }
+        $shared = [];
+        $removed = [];
+        DB::transaction(function () use ($ctx, $customer, $parents, &$shared, &$removed) {
+            $now = now();
+            foreach ($parents as $p) {
+                $s = SenderId::query()->where('organizationId', $customer->id)->where('value', $p->value)->lockForUpdate()->first();
+                if ($s && $s->status->value === 'APPROVED') {
+                    continue; // already usable (shared before, or the customer's own approval)
+                }
+                $hasDefault = SenderId::query()->where('organizationId', $customer->id)->where('status', 'APPROVED')->where('isDefault', true)->exists();
+                $data = ['type' => $p->type->value, 'status' => 'APPROVED', 'sharedFromId' => $p->id, 'providerRef' => null, 'rejectionReason' => null,
+                    'reviewedById' => $ctx->userId, 'reviewedAt' => $now, 'approvedAt' => $s?->approvedAt ?? $now, 'isDefault' => ! $hasDefault];
+                if ($s) {
+                    $s->forceFill($data)->save();
+                } else {
+                    (new SenderId)->forceFill($data + ['organizationId' => $customer->id, 'value' => $p->value, 'purpose' => 'Shared by your provider', 'documents' => []])->save();
+                }
+                $shared[] = $p->value;
+            }
+            $own = SenderId::query()->where('organizationId', $ctx->organizationId)->pluck('id')->all();
+            $stale = SenderId::query()->where('organizationId', $customer->id)->whereIn('sharedFromId', $own ?: ['-'])
+                ->whereNotIn('sharedFromId', $parents->pluck('id')->all() ?: ['-'])->where('status', 'APPROVED')->lockForUpdate()->get();
+            foreach ($stale as $s) {
+                $s->forceFill(['status' => 'SUSPENDED', 'isDefault' => false, 'rejectionReason' => 'Removed by your provider', 'reviewedById' => $ctx->userId, 'reviewedAt' => $now])->save();
+                $removed[] = $s->value;
+            }
+            // Keep a default when the old one was taken away.
+            if ($removed && ! SenderId::query()->where('organizationId', $customer->id)->where('status', 'APPROVED')->where('isDefault', true)->exists()) {
+                SenderId::query()->where('organizationId', $customer->id)->where('status', 'APPROVED')->orderBy('value')->limit(1)->update(['isDefault' => true]);
+            }
+        });
+        $this->audit->log('white_label.customer_sender_ids', $ctx->actor(), $ctx->organizationId, 'organization', $customer->id, ['shared' => $shared, 'removed' => $removed, 'after' => $parents->pluck('value')->all()], $ctx->ip, $ctx->userAgent);
+        foreach ($shared as $v) {
+            $this->notifications->notify($customer->id, 'sender_id.status', "Sender ID {$v} is ready", 'You can now choose it when sending.', '/dashboard/sender-ids');
+        }
+        foreach ($removed as $v) {
+            $this->notifications->notify($customer->id, 'sender_id.status', "Sender ID {$v} was removed", 'It can no longer be used for new messages.', '/dashboard/sender-ids');
+        }
+
+        return ['shared' => $shared, 'removed' => $removed];
     }
 
     /** Resellers collect payment themselves and then add (or take back) balance on their customer's wallet. */

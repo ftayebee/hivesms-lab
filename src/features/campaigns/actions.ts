@@ -15,6 +15,7 @@ import {
   cancelCampaign,
   deleteDraft,
   duplicateCampaign,
+  resendFailedCampaign,
   estimateComposer,
   pauseCampaign,
   resumeCampaign,
@@ -85,7 +86,7 @@ export async function submitAction(formData: FormData): Promise<ActionResult<{ i
 }
 
 const idSchema = z.uuid();
-type Op = "pause" | "resume" | "cancel" | "duplicate" | "delete";
+type Op = "pause" | "resume" | "cancel" | "duplicate" | "resendFailed" | "delete";
 
 export async function campaignOpAction(id: string, op: Op, reason?: string): Promise<ActionResult<{ id?: string }>> {
   return tenantAction<{ id?: string }>("campaigns:write", async (ctx) => {
@@ -108,6 +109,10 @@ export async function campaignOpAction(id: string, op: Op, reason?: string): Pro
       case "duplicate":
         newId = (await duplicateCampaign(ctx, cid)).id;
         message = "Copied as a new draft.";
+        break;
+      case "resendFailed":
+        newId = (await resendFailedCampaign(ctx, cid)).id;
+        message = "Draft created for the failed numbers. Review it, then send.";
         break;
       case "delete":
         await deleteDraft(ctx, cid);

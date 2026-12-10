@@ -138,8 +138,8 @@ export async function op(id: string, action: "pause" | "resume" | "cancel", reas
   await laravel.post(`app/campaigns/${encodeURIComponent(id)}/${action}`, action === "cancel" && reason ? { reason } : {});
 }
 
-export async function duplicate(id: string) {
-  return toCampaign((await laravel.post<LaravelCampaign>(`app/campaigns/${encodeURIComponent(id)}/duplicate`)).data);
+export async function duplicate(id: string, failedOnly = false) {
+  return toCampaign((await laravel.post<LaravelCampaign>(`app/campaigns/${encodeURIComponent(id)}/duplicate`, failedOnly ? { failedOnly: true } : {})).data);
 }
 
 export async function remove(id: string) {

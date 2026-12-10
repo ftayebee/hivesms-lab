@@ -77,6 +77,14 @@ export async function adjustCustomerBalanceAction(customerId: string, direction:
   );
 }
 
+/** Sets exactly which of the reseller's sender IDs one customer may use. */
+export async function shareSenderIdsAction(customerId: string, senderIds: string[]): Promise<ActionResult<{ shared: string[]; removed: string[] }>> {
+  if (!laravelEnabled("whiteLabel")) return DISABLED;
+  return tenantAction<{ shared: string[]; removed: string[] }>("billing:manage", async () =>
+    call(() => laravel.put<{ shared: string[]; removed: string[] }>(`app/white-label/customers/${encodeURIComponent(customerId)}/sender-ids`, { senderIds }), [PAGE]),
+  );
+}
+
 // ─── Staff ───
 
 async function staff<T>(permission: PlatformPermission, fn: () => Promise<{ data: T; meta: Record<string, unknown> }>, paths: string[]): Promise<ActionResult<T>> {

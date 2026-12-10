@@ -40,3 +40,6 @@ async function prismaPOST(req: NextRequest, ctx: { params: Promise<{ provider: s
 
 /** LARAVEL_FEATURES `webhooks`: verified and applied by Laravel (signature over the unchanged raw body). */
 export const POST = proxyRoute("webhooks", (p) => `webhooks/sms/${encodeURIComponent(p.provider)}`, prismaPOST);
+
+/** Gateways that call their report URL with GET and query parameters (Automas DLR Push). Laravel only. */
+export const GET = proxyRoute("webhooks", (p) => `webhooks/sms/${encodeURIComponent(p.provider)}`, async () => Response.json({ error: "method not allowed" }, { status: 405 }));

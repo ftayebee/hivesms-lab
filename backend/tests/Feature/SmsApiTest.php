@@ -160,6 +160,11 @@ class SmsApiTest extends TestCase
         $k = $this->apiKey($t['org']);
         SenderId::factory()->create(['organizationId' => $t['org']->id, 'value' => 'PENDINGCO']);
         $this->postJson('/api/v1/sms/send', ['to' => '01712345678', 'message' => 'x', 'sender_id' => 'PENDINGCO'], $k['headers'])->assertStatus(422)->assertJsonPath('error.code', 'SENDER_ID_NOT_APPROVED');
+        // With no sender ID of its own, the account sends from the shared number, so the API lists it.
+        config(['smsflow.sms.default_sender_id' => '8809611111111']);
+        $this->getJson('/api/v1/sender-ids', $k['headers'])->assertOk()->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.sender_id', '8809611111111')->assertJsonPath('data.0.shared', true)->assertJsonPath('data.0.default', true)->assertJsonPath('data.1.status', 'pending');
+
         SenderId::factory()->approved()->create(['organizationId' => $t['org']->id, 'value' => 'ACME', 'isDefault' => true]);
         $id = $this->postJson('/api/v1/sms/send', ['to' => '01712345678', 'message' => 'x'], $k['headers'])->assertStatus(202)->json('data.message_id');
         $m = Message::query()->findOrFail($id);
@@ -210,7 +215,7 @@ class SmsApiTest extends TestCase
         $this->getJson("/api/v1/messages/{$ids[0]}", $this->apiKey($other['org'])['headers'])->assertStatus(404);
 
         SenderId::factory()->approved()->create(['organizationId' => $t['org']->id, 'value' => 'ACME', 'isDefault' => true]);
-        $this->getJson('/api/v1/sender-ids', $k['headers'])->assertOk()->assertJsonPath('data.0.sender_id', 'ACME')->assertJsonPath('data.0.default', true);
+        $this->getJson('/api/v1/sender-ids', $k['headers'])->assertOk()->assertJsonPath('data.0.sender_id', 'ACME')->assertJsonPath('data.0.default', true)->assertJsonCount(1, 'data');
     }
 
     public function test_send_rate_limit_is_enforced_per_key(): void

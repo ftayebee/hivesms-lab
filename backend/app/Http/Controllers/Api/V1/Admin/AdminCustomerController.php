@@ -46,9 +46,14 @@ class AdminCustomerController extends ApiController
             'from' => $from?->format('Y-m-d H:i:s.v'), 'to' => $to?->format('Y-m-d H:i:s.v'),
         ], $this->page($request), $q['sort'] ?? 'newest');
 
+        $page->getCollection()->loadMissing('whiteLabel:id,organizationId,status');
+
         return $this->ok($page->getCollection()->map(fn (Organization $o) => [
             'id' => $o->id,
             'name' => $o->name,
+            // White-label roles, so staff can tell resellers and their customers apart.
+            'reseller_id' => $o->resellerId,
+            'is_reseller' => in_array($o->whiteLabel?->status, ['APPROVED', 'SUSPENDED'], true),
             'status' => $o->status->value,
             'plan' => $o->pricingPlan?->name,
             'plan_id' => $o->pricingPlanId,

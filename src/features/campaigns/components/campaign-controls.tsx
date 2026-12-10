@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Copy, MoreHorizontal, Pause, Pencil, Play, Trash2, XCircle } from "lucide-react";
+import { Copy, MoreHorizontal, Pause, Pencil, Play, RotateCcw, Trash2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/input";
 import { toast } from "@/components/ui/toaster";
 import { campaignOpAction } from "../actions";
 
-type Op = "pause" | "resume" | "cancel" | "duplicate" | "delete";
+type Op = "pause" | "resume" | "cancel" | "duplicate" | "resendFailed" | "delete";
 
 function useOp(id: string) {
   const router = useRouter();
@@ -22,7 +22,7 @@ function useOp(id: string) {
         const r = await campaignOpAction(id, op, reason);
         if (r.ok) {
           toast.success(r.message ?? "Done.");
-          if (op === "duplicate" && r.data?.id) router.push(`/dashboard/send?draft=${r.data.id}`);
+          if ((op === "duplicate" || op === "resendFailed") && r.data?.id) router.push(`/dashboard/send?draft=${r.data.id}`);
           else if (op === "delete") router.push("/dashboard/campaigns");
           else router.refresh();
         } else toast.error(r.error);
@@ -33,7 +33,7 @@ function useOp(id: string) {
 }
 
 /** Primary controls on the campaign detail page. */
-export function CampaignControls({ id, status }: { id: string; status: string }) {
+export function CampaignControls({ id, status, failedCount = 0 }: { id: string; status: string; failedCount?: number }) {
   const router = useRouter();
   const { pending, run } = useOp(id);
   const cancellable = ["DRAFT", "PENDING_REVIEW", "SCHEDULED", "PROCESSING", "PAUSED"].includes(status);
@@ -57,6 +57,11 @@ export function CampaignControls({ id, status }: { id: string; status: string })
       <Button variant="secondary" onClick={() => run("duplicate")} disabled={pending}>
         <Copy /> Duplicate
       </Button>
+      {failedCount > 0 && ["COMPLETED", "CANCELLED", "FAILED"].includes(status) && (
+        <Button variant="secondary" onClick={() => run("resendFailed")} disabled={pending}>
+          <RotateCcw /> Resend to failed ({failedCount})
+        </Button>
+      )}
       {cancellable && <CancelDialog pending={pending} onConfirm={(reason) => run("cancel", reason)} />}
       {(status === "DRAFT" || status === "CANCELLED") && (
         <ConfirmDialog

@@ -22,7 +22,13 @@ use Illuminate\Support\Facades\Log;
  * deliberately invalid key: {"response":[{"status":106,"id":165804,"msisdn":"8801700000000"}]}.
  * A failed send still carries an id, so only status 0 means accepted.
  *
- * Not offered by the documented API, so not implemented: delivery reports and inbound SMS.
+ * Delivery reports: the documented API has none, but the logged-in panel has Developer Options →
+ * DLR Push Conf with a success URL and a fail URL and an undocumented payload. Both URLs point at
+ * /api/v1/webhooks/sms/automas with ?token=<webhook secret> and ?result=delivered or ?result=failed,
+ * so the outcome comes from which URL Automas calls; the message id is read from the usual field
+ * names, and every report is kept (sms webhook events) so the real format can be confirmed.
+ * hasDeliveryReports() stays false: messages are never polled or expired, they only move when a push
+ * arrives. Inbound SMS is not offered.
  *
  * verified() stays false until the checklist in docs/05-integrations.md passes with a real key.
  */
@@ -64,9 +70,15 @@ class AutomasSmsProvider extends BaseSmsProvider
      */
     private const PERMANENT_STATUSES = [101, 102, 105, 110, 111];
 
+    /** Field names a DLR push may carry the message id (as returned by send) in, lower-cased. */
+    private const ID_FIELDS = ['id', 'msgid', 'msg_id', 'messageid', 'message_id', 'smsid', 'sms_id', 'uid', 'refid', 'ref_id', 'reference', 'requestid', 'request_id'];
+
+    private const STATUS_FIELDS = ['dlr_status', 'dlrstatus', 'dlr', 'status', 'stat', 'state', 'deliverystatus', 'delivery_status'];
+
     public function __construct(
         private readonly string $apiKey,
         private readonly int $timeoutSeconds = 15,
+        private readonly string $webhookSecret = '',
     ) {}
 
     public function key(): string
@@ -201,14 +213,67 @@ class AutomasSmsProvider extends BaseSmsProvider
         return ['amount' => (float) $amount, 'currency' => 'BDT', 'unit' => 'BDT'];
     }
 
-    /** Automas documents no webhooks, so nothing can be authenticated: every request is refused. */
+    /** Automas cannot sign its pushes, so the DLR URLs carry the webhook secret as ?token=. No secret, no reports. */
     public function verifyWebhook(WebhookRequest $request): bool
     {
-        return false;
+        $token = $request->query['token'] ?? null;
+
+        return $this->webhookSecret !== '' && is_string($token) && $token !== '' && hash_equals($this->webhookSecret, $token);
     }
 
     public function parseDeliveryWebhook(WebhookRequest $request): array
     {
-        return [];
+        $result = strtolower((string) ($request->query['result'] ?? ''));
+        $query = array_diff_key($request->query, ['token' => 1, 'result' => 1]);
+        $body = $request->body();
+        if ($body === [] && $request->rawBody !== '' && ! $request->isJson()) {
+            $decoded = json_decode($request->rawBody, true); // JSON sent without a JSON content type
+            $body = is_array($decoded) ? $decoded : [];
+        }
+        $items = array_is_list($body) && $body !== [] ? $body : (is_array($body['response'] ?? null) && array_is_list($body['response']) ? $body['response'] : [$query + $body]);
+
+        $out = [];
+        foreach ($items as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+            $fields = array_change_key_case($item, CASE_LOWER);
+            $id = self::first($fields, self::ID_FIELDS);
+            if ($id === null) {
+                Log::warning('automas delivery report without a message id', ['fields' => array_keys($fields), 'result' => $result]);
+
+                continue;
+            }
+            $providerStatus = self::first($fields, self::STATUS_FIELDS);
+            $status = match ($result) {
+                'delivered', 'success' => 'DELIVERED',
+                'failed', 'fail' => 'FAILED',
+                default => $providerStatus !== null ? DeliveryStatus::map($providerStatus) : 'UNKNOWN',
+            };
+            $out[] = new DeliveryStatus(
+                status: $status,
+                providerStatus: $providerStatus ?? ($result !== '' ? $result : null),
+                errorCode: $status === 'FAILED' && $providerStatus !== null ? "AUTOMAS_DLR_{$providerStatus}" : null,
+                description: $status === 'FAILED' ? 'The SMS provider reported the message as not delivered.' : null,
+                providerMessageId: $id,
+                eventKey: "automas:{$id}:{$status}",
+                raw: ['result' => $result] + $item,
+            );
+        }
+
+        return $out;
+    }
+
+    /** @param array<string, mixed> $fields */
+    private static function first(array $fields, array $names): ?string
+    {
+        foreach ($names as $n) {
+            $v = $fields[$n] ?? null;
+            if (is_scalar($v) && trim((string) $v) !== '') {
+                return mb_substr(trim((string) $v), 0, 100);
+            }
+        }
+
+        return null;
     }
 }

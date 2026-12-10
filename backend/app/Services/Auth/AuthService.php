@@ -56,7 +56,7 @@ class AuthService
 
     private static function appUrl(string $path): string
     {
-        return config('smsflow.frontend_url').$path;
+        return EmailTemplates::baseUrl().$path; // the reseller's domain while rendering a reseller customer's email
     }
 
     /**
@@ -114,7 +114,7 @@ class AuthService
         } catch (Throwable $e) {
             Log::error('could not issue email verification after registration', ['user' => Mailer::maskEmail($user->email), 'error' => $e->getMessage()]);
         }
-        $this->mailer->send($user->email, EmailTemplates::welcome($user->name));
+        $this->mailer->sendToUser($user, fn () => EmailTemplates::welcome($user->name));
         Log::info('account registered', ['user' => Mailer::maskEmail($user->email)]);
 
         return ['userId' => $user->id, 'organizationId' => $org->id];
@@ -177,7 +177,7 @@ class AuthService
             'target' => $user->email,
             'expiresAt' => now()->addHours(self::EMAIL_TOKEN_HOURS),
         ]);
-        $this->mailer->send($user->email, EmailTemplates::verifyEmail($user->name, self::appUrl('/verify-email?token='.$token)));
+        $this->mailer->sendToUser($user, fn () => EmailTemplates::verifyEmail($user->name, self::appUrl('/verify-email?token='.$token)));
     }
 
     public function verifyEmailToken(string $token): string
@@ -208,7 +208,7 @@ class AuthService
         if (! $user) {
             return;
         }
-        $this->mailer->send($user->email, EmailTemplates::passwordReset($user->name, $this->createPasswordResetLink($user)));
+        $this->mailer->sendToUser($user, fn () => EmailTemplates::passwordReset($user->name, $this->createPasswordResetLink($user)));
         $this->audit->log('auth.password_reset_requested', ['type' => 'USER', 'userId' => $user->id], ip: $ip);
     }
 
@@ -235,7 +235,7 @@ class AuthService
     /** Admin-initiated account recovery: e-mails a reset link to the account's own address. Staff never see a password or token. */
     public function sendPasswordResetFor(User $user): void
     {
-        $this->mailer->send($user->email, EmailTemplates::passwordReset($user->name, $this->createPasswordResetLink($user)));
+        $this->mailer->sendToUser($user, fn () => EmailTemplates::passwordReset($user->name, $this->createPasswordResetLink($user)));
     }
 
     public function resetPassword(string $token, string $password, ?string $ip, ?string $userAgent): void
@@ -258,9 +258,14 @@ class AuthService
                 'emailVerifiedAt' => $row->user->emailVerifiedAt ?? now(),
             ])->save();
         });
+        // The lockout message tells a locked-out user to reset their password, so a reset must also lift
+        // the per-account sign-in throttle, not just the lock.
+        foreach (array_filter([$row->user->email, $row->user->phone]) as $id) {
+            $this->rateLimiter->clear('login-acct:'.Crypto::sha256(strtolower(trim((string) $id))));
+        }
         $this->sessions->revokeAllForUser($row->userId);
         $this->audit->log('auth.password_reset', ['type' => 'USER', 'userId' => $row->userId], ip: $ip, userAgent: $userAgent);
-        $this->mailer->send($row->user->email, EmailTemplates::passwordChanged($row->user->name));
+        $this->mailer->sendToUser($row->user, fn () => EmailTemplates::passwordChanged($row->user->name));
     }
 
     public function changePassword(User $user, string $current, string $new, string $keepSessionId, ?string $ip, ?string $userAgent): void
@@ -272,7 +277,7 @@ class AuthService
         // Keep the current session alive; revoke every other session.
         $this->sessions->revokeAllForUser($user->id, $keepSessionId);
         $this->audit->log('auth.password_changed', ['type' => 'USER', 'userId' => $user->id], ip: $ip, userAgent: $userAgent);
-        $this->mailer->send($user->email, EmailTemplates::passwordChanged($user->name));
+        $this->mailer->sendToUser($user, fn () => EmailTemplates::passwordChanged($user->name));
     }
 
     // ─── Phone verification (OTP) ───

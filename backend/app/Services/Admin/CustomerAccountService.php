@@ -78,7 +78,7 @@ class CustomerAccountService
 
         if ($input['sendWelcome']) {
             try {
-                $this->mailer->send($user->email, EmailTemplates::welcome($user->name));
+                $this->mailer->sendToUser($user, fn () => EmailTemplates::welcome($user->name));
             } catch (Throwable $e) {
                 Log::warning('welcome email for admin-created customer failed', ['user' => Mailer::maskEmail($user->email), 'error' => $e->getMessage()]);
             }

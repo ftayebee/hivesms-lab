@@ -13,9 +13,9 @@ import { laravelPage } from "@/lib/laravel-api";
 import { laravelEnabled } from "@/lib/laravel/flags";
 import { getBrand } from "@/lib/brand";
 import { formatBDT, formatDate } from "@/lib/format";
-import { resellerCustomers, whiteLabelOverview } from "@/features/white-label/laravel";
+import { resellerCustomers, shareableSenderIds, whiteLabelOverview } from "@/features/white-label/laravel";
 import { WL_STATUS_LABEL, WL_STATUS_TONE, type DnsTargets, type WhiteLabel } from "@/features/white-label/types";
-import { AdjustBalanceDialog, ApplyForm, BrandingForm, CancelRequestButton, PricingForm, ReactivateButton } from "@/features/white-label/components/white-label-forms";
+import { AdjustBalanceDialog, ShareSenderIdsDialog, ApplyForm, BrandingForm, CancelRequestButton, PricingForm, ReactivateButton } from "@/features/white-label/components/white-label-forms";
 
 export const metadata = { title: "White label" };
 
@@ -33,7 +33,7 @@ export default async function WhiteLabelPage({ searchParams }: PageProps<"/dashb
   const overview = await laravelPage(() => whiteLabelOverview());
   const wl = overview.whiteLabel;
   const live = wl && (wl.status === "APPROVED" || wl.status === "SUSPENDED");
-  const customers = live ? await laravelPage(() => resellerCustomers(page)) : null;
+  const [customers, senderIds] = live ? await laravelPage(() => Promise.all([resellerCustomers(page), shareableSenderIds()])) : [null, []];
 
   if (!overview.eligible) {
     return (
@@ -87,7 +87,7 @@ export default async function WhiteLabelPage({ searchParams }: PageProps<"/dashb
                   <CardTitle className="flex items-center gap-2">
                     <Users className="size-4" aria-hidden /> Your customers
                   </CardTitle>
-                  <CardDescription>Accounts created on {wl.domain}. They pay you; add balance here once they have.</CardDescription>
+                  <CardDescription>Accounts created on {wl.domain}. They pay you; add balance here once they have, and choose which of your sender IDs each one may use.</CardDescription>
                 </CardHeader>
                 <DataTable
                   caption="Your customers"
@@ -100,7 +100,14 @@ export default async function WhiteLabelPage({ searchParams }: PageProps<"/dashb
                     { key: "status", header: "Status", cell: (r) => <Badge tone={r.status === "ACTIVE" ? "success" : "danger"}>{r.status.toLowerCase()}</Badge> },
                     { key: "since", header: "Joined", cell: (r) => <span className="text-muted-foreground">{formatDate(r.createdAt)}</span> },
                     { key: "balance", header: "Balance", align: "right", cell: (r) => <span className="tabular-nums">{formatBDT(r.balance)}</span> },
-                    ...(canManage ? [{ key: "actions", header: <span className="sr-only">Actions</span>, align: "right" as const, cell: (r: { id: string; name: string }) => <AdjustBalanceDialog customer={r} /> }] : []),
+                    ...(canManage ? [{ key: "actions", header: <span className="sr-only">Actions</span>, align: "right" as const, cell: (r: (typeof customers.rows)[number]) => (
+                            <span className="inline-flex gap-2">
+                              <ShareSenderIdsDialog customer={r} senderIds={senderIds} />
+                              <AdjustBalanceDialog customer={r} />
+                            </span>
+                          ),
+                        },
+                      ] : []),
                   ]}
                 />
                 <Pagination page={page} pageSize={customers.pageSize} total={customers.total} searchParams={sp} basePath="/dashboard/white-label" />

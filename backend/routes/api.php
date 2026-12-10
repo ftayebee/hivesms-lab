@@ -135,7 +135,8 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
 
     // ─── Provider callbacks ───
     Route::middleware('ratelimit:webhook_per_ip')->group(function (): void {
-        Route::post('webhooks/sms/{provider}', [SmsWebhookController::class, 'delivery'])->where('provider', '[a-z0-9_-]{1,30}')->name('webhooks.sms');
+        // GET as well: some gateways (Automas DLR Push) call their report URLs with query parameters only.
+        Route::match(['GET', 'POST'], 'webhooks/sms/{provider}', [SmsWebhookController::class, 'delivery'])->where('provider', '[a-z0-9_-]{1,30}')->name('webhooks.sms');
         Route::post('webhooks/sms/{provider}/inbound', [SmsWebhookController::class, 'inbound'])->where('provider', '[a-z0-9_-]{1,30}')->name('webhooks.sms.inbound');
         Route::post('webhooks/payments/{provider}', [PaymentWebhookController::class, 'ipn'])->where('provider', '[a-z0-9_-]{1,30}')->name('webhooks.payments');
         Route::match(['get', 'post'], 'payments/{provider}/return', [PaymentWebhookController::class, 'return'])->where('provider', '[a-z0-9_-]{1,30}')->name('payments.return');
@@ -297,6 +298,7 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::prefix('white-label')->name('white-label.')->middleware('feature:white_label')->group(function (): void {
             Route::get('/', [WhiteLabelController::class, 'show'])->middleware('tenant:billing:read')->name('show');
             Route::get('customers', [WhiteLabelController::class, 'customers'])->middleware('tenant:billing:read')->name('customers');
+            Route::get('sender-ids', [WhiteLabelController::class, 'senderIds'])->middleware('tenant:billing:read')->name('sender-ids');
             Route::middleware(['tenant:billing:manage', 'ratelimit:dashboard_send_per_user'])->group(function (): void {
                 Route::post('/', [WhiteLabelController::class, 'store'])->name('store');
                 Route::post('cancel', [WhiteLabelController::class, 'cancel'])->name('cancel');
@@ -304,6 +306,7 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
                 Route::put('pricing', [WhiteLabelController::class, 'pricing'])->name('pricing');
                 Route::post('reactivate', [WhiteLabelController::class, 'reactivate'])->name('reactivate');
                 Route::post('customers/{id}/balance', [WhiteLabelController::class, 'adjustCustomer'])->name('customers.balance');
+                Route::put('customers/{id}/sender-ids', [WhiteLabelController::class, 'shareSenderIds'])->name('customers.sender-ids');
             });
         });
 

@@ -103,6 +103,29 @@ class CampaignTest extends TestCase
         $this->getJson("/api/v1/app/campaigns/{$id}", $t['headers'])->assertOk()->assertJsonPath('data.stats.delivered', 3)->assertJsonPath('data.skipped.SKIPPED_INVALID', 1);
     }
 
+    public function test_resend_to_failed_creates_a_draft_for_only_the_failed_numbers(): void
+    {
+        $t = $this->tenant('10');
+        // Mock provider: numbers ending 9999 are accepted, then fail.
+        $id = $this->postJson('/api/v1/app/campaigns/submit', $this->compose(['numbers' => "01712345671 01712349999 01812349999"]), $t['headers'])->assertStatus(202)->json('data.id');
+        $this->postJson("/api/v1/app/campaigns/{$id}/duplicate", ['failedOnly' => true], $t['headers'])->assertStatus(409);
+
+        $this->travel(10)->seconds();
+        app(WorkerService::class)->tick();
+        $this->assertSame(2, Campaign::query()->findOrFail($id)->failedCount);
+
+        $before = $this->balance($t['org']);
+        $copy = $this->postJson("/api/v1/app/campaigns/{$id}/duplicate", ['failedOnly' => true], $t['headers'])
+            ->assertCreated()->assertJsonPath('data.status', 'DRAFT')->assertJsonPath('meta.message', 'Draft created for the failed numbers.')->json('data.id');
+        $draft = Campaign::query()->findOrFail($copy);
+        $this->assertSame(['+8801712349999', '+8801812349999'], $draft->audience['numbers']);
+        $this->assertStringEndsWith('(resend to failed)', $draft->name);
+        $this->assertSame($before, $this->balance($t['org']), 'creating the draft charges nothing');
+
+        // Another organization cannot copy it.
+        $this->postJson("/api/v1/app/campaigns/{$id}/duplicate", ['failedOnly' => true], $this->tenant()['headers'])->assertStatus(404);
+    }
+
     public function test_insufficient_balance_blocks_submission(): void
     {
         $t = $this->tenant('0.50');

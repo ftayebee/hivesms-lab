@@ -826,11 +826,13 @@
                 "reviewedAt": "datetime(3) NULL",
                 "approvedAt": "datetime(3) NULL",
                 "createdAt": "datetime(3) NOT NULL",
-                "updatedAt": "datetime(3) NOT NULL"
+                "updatedAt": "datetime(3) NOT NULL",
+                "sharedFromId": "char(36) NULL"
             },
             "indexes": {
                 "PRIMARY": "UNIQUE(id)",
                 "sender_ids_organizationId_value_key": "UNIQUE(organizationId,value)",
+                "sender_ids_sharedFromId_idx": "INDEX(sharedFromId)",
                 "sender_ids_status_idx": "INDEX(status)"
             },
             "fks": {

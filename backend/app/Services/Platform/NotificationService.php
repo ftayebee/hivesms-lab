@@ -125,7 +125,7 @@ class NotificationService
             if ($email) {
                 foreach ($users as $u) {
                     if ($prefs->get($u->id)?->email ?? $emailDefault) {
-                        $this->mailer->send($u->email, $email($u->name));
+                        $this->mailer->sendForOrganization($u->email, $organizationId, fn () => $email($u->name));
                     }
                 }
             }

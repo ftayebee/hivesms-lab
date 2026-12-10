@@ -30,7 +30,9 @@ class RateLimit
         $r = $this->limiter->hit("api:/{$route}:{$subject}", RateLimiter::rule($rule));
         $headers = RateLimiter::headers($r);
         if (! $r['allowed']) {
-            $response = ApiResponse::fail(ErrorCode::RATE_LIMITED, 'Too many requests. Slow down and retry after the time in the Retry-After header.');
+            // People see this message in the dashboard too, so say when to retry in words (the header has the seconds).
+            $minutes = max(1, (int) ceil(($r['resetAt'] - time()) / 60));
+            $response = ApiResponse::fail(ErrorCode::RATE_LIMITED, "Too many requests. Try again in {$minutes} minute".($minutes === 1 ? '' : 's').'.');
             $response->headers->add($headers);
 
             return $response;
