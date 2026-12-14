@@ -5,6 +5,7 @@ import { StatusBadge } from "@/components/ui/badge";
 import { Pagination, parsePage } from "@/components/ui/table";
 import { AutoRefresh } from "@/components/shared/auto-refresh";
 import { Logo } from "@/components/shared/logo";
+import { FlowScene } from "@/components/marketing/flow-scene";
 import { isAppError } from "@/lib/errors";
 import { formatDateTime, formatNumber, formatPercent } from "@/lib/format";
 import { getBrand } from "@/lib/brand";
@@ -56,8 +57,10 @@ export default async function LiveReportPage({ params, searchParams }: PageProps
   return (
     <>
       {live && <AutoRefresh intervalMs={8000} />}
-      <header className="relative overflow-hidden bg-primary text-white">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(60rem_30rem_at_110%_-20%,rgba(255,255,255,0.18),transparent_60%),radial-gradient(40rem_20rem_at_-10%_120%,rgba(255,255,255,0.12),transparent_60%)]" />
+      {/* Same backdrop as the home page hero: navy gradient, faint grid, animated message network. */}
+      <header className="mk-dark relative overflow-hidden text-white">
+        <div aria-hidden className="mk-grid pointer-events-none absolute inset-0" />
+        <FlowScene className="pointer-events-none absolute inset-0 opacity-70" />
         <div className="relative mx-auto max-w-6xl px-4 pb-24 pt-6 sm:px-8">
           <div className="flex items-center justify-between gap-4">
             <div className="rounded-lg bg-white px-3 py-1.5 shadow-sm">
@@ -81,8 +84,8 @@ export default async function LiveReportPage({ params, searchParams }: PageProps
           </div>
           <div className="mt-10 flex flex-col gap-8 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <p className="text-xs font-medium uppercase tracking-[0.18em] text-white/70">Campaign report{r.organization ? ` · ${r.organization}` : ""}</p>
-              <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">{c.name}</h1>
+              <p className="text-xs font-medium uppercase tracking-[0.18em] text-[#00d7fb]">Campaign report{r.organization ? ` · ${r.organization}` : ""}</p>
+              <h1 className="mk-text-flow mt-2 w-fit text-3xl font-semibold tracking-tight sm:text-4xl">{c.name}</h1>
               <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-white/85">
                 <span className="inline-flex items-center gap-1.5">
                   <Send className="size-4" /> Sender <span className="font-mono font-medium text-white">{c.senderValue}</span>
