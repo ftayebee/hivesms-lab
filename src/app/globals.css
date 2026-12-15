@@ -44,6 +44,170 @@
   --code-foreground: #e7ecf6;
 }
 
+/*
+ * Admin panel and customer dashboard: the console look (docs/03-design-system.md). A navy sidebar in
+ * both themes, quiet bordered cards, the logo's blue-to-cyan for primary actions, Inter for text and
+ * Plus Jakarta Sans for headings. Light or dark follows html[data-theme] (set before paint by the
+ * root layout from the saved choice, "system" by default; see panel-theme.tsx).
+ * Keyed on the shells' [data-panel] so dialogs, menus and toasts portalled to <body> match too,
+ * while the marketing site keeps the tokens above. A white-label brand colour still wins (brandCss).
+ */
+html:has([data-panel]) {
+  color-scheme: light;
+  --background: #f5f7fa;
+  --surface: #f6f8fb;
+  --card: #ffffff;
+  --card-foreground: #0b1530;
+  --foreground: #0b1530;
+  --muted: #f0f3f8;
+  --muted-foreground: #56637a;
+  --faint: #8b97aa;
+  --border: #e4e9f0;
+  --input: #d3dbe6;
+  --field: #ffffff;
+  --primary: #0050f8;
+  --primary-hover: #0042d1;
+  --primary-foreground: #ffffff;
+  --primary-soft: rgb(0 80 248 / 0.08);
+  --accent: #344b80;
+  --accent-soft: rgb(52 75 128 / 0.09);
+  --accent-foreground: #ffffff;
+  --success: #047857;
+  --success-soft: rgb(4 120 87 / 0.09);
+  --warning: #b45309;
+  --warning-soft: rgb(180 83 9 / 0.09);
+  --destructive: #be123c;
+  --destructive-soft: rgb(190 18 60 / 0.08);
+  --destructive-foreground: #ffffff;
+  --ring: #0050f8;
+  --code-bg: #0b1530;
+  --code-foreground: #e7ecf6;
+  /* Primary buttons: the logo's blue with white text, in both themes. */
+  --btn-from: #1f6bff;
+  --btn-to: #0050f8;
+  --btn-hover-from: #3b80ff;
+  --btn-hover-to: #0a5cff;
+  --btn-fg: #ffffff;
+  --btn-glow: rgb(0 80 248 / 0.5);
+  /* The logo's cyan: active marks, badges, the avatar (sidebar and top bar). */
+  --brand-cyan: #00d7fb;
+  --brand-gradient: linear-gradient(135deg, #1f6bff, #00b4f0);
+  --row-hover: rgb(240 244 252 / 0.7);
+  --shadow-card: 0 1px 2px rgb(11 21 48 / 0.04), 0 4px 16px -4px rgb(11 21 48 / 0.06);
+  --shadow-lift: 0 2px 4px rgb(11 21 48 / 0.05), 0 16px 40px -12px rgb(11 21 48 / 0.18);
+  --backdrop: rgb(2 6 23 / 0.4);
+  --font-sans-panel: var(--font-inter), var(--font-bangla), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-jakarta), var(--font-inter), var(--font-bangla), ui-sans-serif, system-ui, sans-serif;
+  background: var(--background);
+}
+html[data-theme="dark"]:has([data-panel]) {
+  color-scheme: dark;
+  --background: #080e1f;
+  --surface: #0c1428;
+  --card: #0f1830;
+  --card-foreground: #e8edf7;
+  --foreground: #e8edf7;
+  --muted: #142039;
+  --muted-foreground: #9aa6be;
+  --faint: #6b7792;
+  --border: #1e2a46;
+  --input: #2a3858;
+  --field: #0c1428;
+  --primary: #5b9bff;
+  --primary-hover: #7aafff;
+  --primary-foreground: #0b1530;
+  --primary-soft: rgb(31 107 255 / 0.14);
+  --accent: #93abdf;
+  --accent-soft: rgb(147 171 223 / 0.12);
+  --accent-foreground: #0b1530;
+  --success: #34d399;
+  --success-soft: rgb(52 211 153 / 0.1);
+  --warning: #fbbf24;
+  --warning-soft: rgb(251 191 36 / 0.1);
+  --destructive: #fb7185;
+  --destructive-soft: rgb(251 113 133 / 0.1);
+  --destructive-foreground: #1a0610;
+  --ring: #5b9bff;
+  --chart-1: #6e9bff;
+  --chart-2: #2fd1bd;
+  --chart-3: #fbbf24;
+  --chart-4: #f27396;
+  --chart-5: #b192f5;
+  --viz-delivered: #34d399;
+  --viz-pending: #6e9bff;
+  --viz-failed: #fb7185;
+  --shadow-color: 0 0 0;
+  --code-bg: #060b18;
+  --btn-glow: rgb(0 140 255 / 0.45);
+  --row-hover: rgb(0 215 251 / 0.04);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.3), 0 20px 48px -12px rgb(0 0 0 / 0.7);
+  --backdrop: rgb(0 0 0 / 0.6);
+}
+html:has([data-panel]) body {
+  font-family: var(--font-sans-panel);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+}
+html:has([data-panel]) * {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(148 163 184 / 0.5) transparent;
+}
+html:has([data-panel]) ::selection {
+  background: rgb(0 80 248 / 0.3);
+}
+html:has([data-panel]) :is(h1, h2, h3, [data-display]) {
+  font-family: var(--font-display);
+  letter-spacing: -0.015em;
+}
+html:has([data-panel]) :is(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--btn-to);
+}
+/* Primary buttons: a lit blue gradient with an inner highlight, a glow on hover. */
+html:has([data-panel]) [data-variant="primary"] {
+  color: var(--btn-fg);
+  font-weight: 600;
+  background: linear-gradient(to bottom, var(--btn-from), var(--btn-to));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), inset 0 -1px 0 rgb(11 21 48 / 0.12), 0 1px 2px rgb(11 21 48 / 0.15);
+  transition: background 0.2s, box-shadow 0.2s, transform 0.2s;
+}
+html:has([data-panel]) [data-variant="primary"]:hover:not(:disabled) {
+  background: linear-gradient(to bottom, var(--btn-hover-from), var(--btn-hover-to));
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--btn-glow) 60%, transparent), 0 8px 24px -8px var(--btn-glow);
+}
+html:has([data-panel]) [data-variant]:active:not(:disabled) {
+  transform: scale(0.97);
+}
+html:has([data-panel]) [data-variant="destructive"] {
+  color: #fff;
+  background: linear-gradient(to bottom, #f43f5e, #e11d48);
+}
+html:has([data-panel]) [data-variant="destructive"]:hover:not(:disabled) {
+  opacity: 1;
+  box-shadow: 0 8px 24px -6px rgb(244 63 94 / 0.55);
+}
+html:has([data-panel]) .skeleton {
+  background: var(--muted);
+  animation: panel-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+@keyframes panel-pulse {
+  50% { opacity: 0.5; }
+}
+/* The navy sidebar: the same in both themes. */
+/* The logo's deep navy (the marketing hero's ink), lit from the top. */
+.panel-sidebar {
+  background: linear-gradient(to bottom, #072055, #041743 45%, #020b26);
+}
+html[data-theme="dark"] .panel-sidebar {
+  background: linear-gradient(to bottom, #051a48, #031236 50%, #020b26);
+}
+.panel-grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.05'/%3E%3C/svg%3E");
+}
+.row-hover:hover {
+  background: var(--row-hover, var(--muted));
+}
+
 /* Marketing header over a dark hero, before the page scrolls (see site-header.tsx). */
 @custom-variant on-dark (&:is(html:has([data-dark-hero]) .site-bar[data-top], html:has([data-dark-hero]) .site-bar[data-top] *));
 
@@ -79,6 +243,8 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-field: var(--field, var(--card));
+  --color-faint: var(--faint, var(--muted-foreground));
 
   --font-sans: var(--font-geist-sans), var(--font-bangla), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
@@ -338,4 +504,62 @@ html[data-motion] .reveal[data-shown] {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Panel components (see the console block above): roomier radii, soft card shadows, 40px controls. */
+html:has([data-panel]) [data-slot="card"] {
+  border-radius: 1rem;
+  box-shadow: var(--shadow-card);
+}
+html:has([data-panel]) a[data-slot="card"]:hover,
+html:has([data-panel]) [data-slot="card"]:has(> a:only-child):hover {
+  box-shadow: var(--shadow-lift);
+}
+html:has([data-panel]) [data-variant] {
+  border-radius: 0.75rem;
+}
+html:has([data-panel]) [data-variant="secondary"] {
+  font-weight: 600;
+  background: var(--card);
+  border-color: var(--input);
+  box-shadow: 0 1px 2px rgb(15 27 45 / 0.05);
+}
+html:has([data-panel]) [data-variant="secondary"]:hover:not(:disabled),
+html:has([data-panel]) [data-variant="outline"]:hover:not(:disabled) {
+  background: var(--muted);
+  border-color: var(--faint);
+}
+html:has([data-panel]) .peer\/field {
+  border-radius: 0.75rem;
+  border-color: var(--input);
+  box-shadow: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+html:has([data-panel]) :is(input, select).peer\/field {
+  height: 2.5rem;
+}
+html:has([data-panel]) .peer\/field:hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--input) 60%, var(--faint));
+}
+html:has([data-panel]) .peer\/field:focus-visible {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--primary) 16%, transparent);
+}
+html:has([data-panel]) [data-status] {
+  height: 22px;
+  gap: 0.375rem;
+  padding-inline: 0.5rem;
+  font-size: 11px;
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 28%, transparent);
+}
+html:has([data-panel]) [role="menu"] {
+  border-radius: 0.875rem;
+  box-shadow: var(--shadow-lift);
+}
+/* Highlight panels (the wallet balance): the primary-button gradient, so a reseller's colour applies too. */
+html:has([data-panel]) [data-hero] {
+  color: var(--btn-fg);
+  background: radial-gradient(120% 140% at 100% 0%, rgb(0 215 251 / 0.35), transparent 55%), linear-gradient(135deg, var(--btn-to), var(--btn-from));
 }

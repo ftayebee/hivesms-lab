@@ -193,7 +193,7 @@ export function ReportImportWizard({ customers, initialCustomer }: { customers: 
                   ["Total cost", formatBDT(preview.totalCost)],
                   ["Wallet balance", formatBDT(preview.balance)],
                 ].map(([k, v]) => (
-                  <div key={k} className="rounded-lg border border-border bg-card p-3">
+                  <div key={k} data-slot="card" className="rounded-lg border border-border bg-card p-3">
                     <dt className="text-xs text-muted-foreground">{k}</dt>
                     <dd className="mt-1 text-lg font-semibold tabular">{v}</dd>
                   </div>

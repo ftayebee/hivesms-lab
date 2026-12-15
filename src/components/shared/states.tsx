@@ -19,7 +19,7 @@ export function EmptyState({
 }) {
   return (
     <div className={cn("flex flex-col items-center px-6 py-14 text-center", className)}>
-      <span className="grid size-11 place-items-center rounded-full bg-primary-soft text-primary">
+      <span className="grid size-11 place-items-center rounded-xl border border-border bg-muted text-primary">
         <Icon className="size-5" aria-hidden />
       </span>
       <h3 className="mt-4 text-[15px] font-semibold">{title}</h3>
@@ -97,11 +97,11 @@ export function PageHeader({ title, description, actions, back }: { title: strin
     <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
         {back && (
-          <Link href={back.href} className="mb-2 inline-flex text-sm text-muted-foreground hover:text-foreground">
+          <Link href={back.href} className="mb-2 inline-flex text-[13px] text-muted-foreground hover:text-foreground">
             ← {back.label}
           </Link>
         )}
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="text-[26px] font-extrabold leading-tight tracking-[-0.025em]">{title}</h1>
         {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}

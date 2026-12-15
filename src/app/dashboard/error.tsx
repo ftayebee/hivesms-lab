@@ -9,7 +9,7 @@ export default function DashboardError({ error, reset }: { error: Error & { dige
     console.error(error);
   }, [error]);
   return (
-    <div className="rounded-lg border border-border bg-card">
+    <div data-slot="card" className="rounded-lg border border-border bg-card">
       <ErrorState
         description={error.digest ? `A temporary problem stopped this page from loading. Reference: ${error.digest}` : undefined}
         retry={

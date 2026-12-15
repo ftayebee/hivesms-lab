@@ -56,7 +56,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/dashboar
       <div className="mb-4">
         <DateRangeFilter current={range.key} />
       </div>
-      <form method="get" className="mb-6 grid gap-3 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-6" aria-label="Report filters">
+      <form method="get" data-slot="card" className="mb-6 grid gap-3 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-6" aria-label="Report filters">
         {typeof sp.range === "string" && <input type="hidden" name="range" value={sp.range} />}
         {typeof sp.from === "string" && <input type="hidden" name="from" value={sp.from} />}
         {typeof sp.to === "string" && <input type="hidden" name="to" value={sp.to} />}

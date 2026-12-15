@@ -39,7 +39,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild, loading, loadingText, disabled, children, ...props }, ref) => {
     if (asChild) {
       return (
-        <Slot.Root ref={ref} className={cn(buttonVariants({ variant, size }), className)} {...props}>
+        <Slot.Root ref={ref} data-variant={variant ?? "primary"} className={cn(buttonVariants({ variant, size }), className)} {...props}>
           {children}
         </Slot.Root>
       );
@@ -47,6 +47,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     return (
       <button
         ref={ref}
+        data-variant={variant ?? "primary"}
         className={cn(buttonVariants({ variant, size }), className)}
         disabled={disabled || loading}
         aria-busy={loading || undefined}

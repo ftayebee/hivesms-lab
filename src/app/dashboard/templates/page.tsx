@@ -48,7 +48,7 @@ export default async function TemplatesPage({ searchParams }: PageProps<"/dashbo
             const seg = calculateSegments(t.body, policy.segmentation);
             const vars = extractTemplateVariables(t.body);
             return (
-              <li key={t.id} className="flex flex-col rounded-lg border border-border bg-card p-4 shadow-xs">
+              <li key={t.id} data-slot="card" className="flex flex-col rounded-lg border border-border bg-card p-4 shadow-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <h2 className="truncate text-[15px] font-semibold">{t.name}</h2>

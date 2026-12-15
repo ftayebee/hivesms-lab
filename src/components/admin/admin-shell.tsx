@@ -2,10 +2,9 @@
 
 import { useTransition } from "react";
 import Link from "next/link";
-import { Dialog as D } from "radix-ui";
 import {
   Activity,
-  ArrowLeft,
+  LayoutGrid,
   BadgeCheck,
   Calculator,
   Building2,
@@ -18,7 +17,6 @@ import {
   LifeBuoy,
   LogOut,
   Megaphone,
-  Menu,
   MessageSquare,
   ScrollText,
   Settings,
@@ -35,13 +33,12 @@ import {
   FileUp,
   Globe,
 } from "lucide-react";
-import { Logo } from "@/components/shared/logo";
-import { GroupedSidebarNav } from "@/components/shared/sidebar-nav";
-import { SheetContent } from "@/components/ui/dialog";
-import { Badge } from "@/components/ui/badge";
+import { PanelFrame, sidebarFooterLink } from "@/components/shared/panel-chrome";
+import { UserMenu, UserMenuTheme } from "@/components/shared/user-menu";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/menu";
+import { cn } from "@/lib/utils";
 import { platformCan, type PlatformPermission, type PlatformRoleKey } from "@/lib/auth/permissions";
 import { logoutAction } from "@/features/auth/actions";
-import { useCloseOnNavigate } from "@/hooks/use-close-on-navigate";
 
 type AdminLink = { href: string; label: string; icon: LucideIcon; perm: PlatformPermission; badgeKey?: string; feature?: string };
 
@@ -103,59 +100,45 @@ const NAV: { id: string; label?: string; icon?: LucideIcon; links: AdminLink[] }
 ];
 
 export function AdminShell({ user, role, badges, features = [], children }: { user: { name: string; email: string }; role: PlatformRoleKey; badges: Record<string, number>; features?: readonly string[]; children: React.ReactNode }) {
-  const [open, setOpen] = useCloseOnNavigate();
   const [, start] = useTransition();
-  const nav = (
-    <div className="flex h-full flex-col">
-      <div className="flex h-16 shrink-0 items-center gap-2 px-5">
-        <Logo />
-        <Badge tone="warning">Admin</Badge>
-      </div>
-      <div className="flex-1 overflow-y-auto px-3 pb-4">
-        <GroupedSidebarNav
-          groups={NAV.map((g) => ({
-            ...g,
-            links: g.links
-              .filter((n) => platformCan(role, n.perm) && (!n.feature || features.includes(n.feature)))
-              .map((n) => ({ href: n.href, label: n.label, icon: n.icon, badge: n.badgeKey ? badges[n.badgeKey] : 0 })),
-          }))}
-          storageKey="admin-nav"
-          label="Admin"
-        />
-      </div>
-      <div className="border-t border-border p-3">
-        <Link href="/dashboard" className="flex h-9 items-center gap-3 rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
-          <ArrowLeft className="size-4" aria-hidden /> Customer dashboard
-        </Link>
-      </div>
-    </div>
-  );
+  const roleLabel = role.replace("_", " ").toLowerCase();
+  const groups = NAV.map((g) => ({
+    ...g,
+    links: g.links
+      .filter((n) => platformCan(role, n.perm) && (!n.feature || features.includes(n.feature)))
+      .map((n) => ({ href: n.href, label: n.label, icon: n.icon, badge: n.badgeKey ? badges[n.badgeKey] : 0 })),
+  }));
   return (
-    <div className="min-h-dvh bg-surface">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-border bg-background lg:block">{nav}</aside>
-      <div className="lg:pl-60">
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-border bg-background/90 px-4 backdrop-blur md:px-6">
-          <D.Root open={open} onOpenChange={setOpen}>
-            <D.Trigger className="grid size-9 place-items-center rounded-md hover:bg-muted lg:hidden" aria-label="Open menu">
-              <Menu className="size-5" aria-hidden />
-            </D.Trigger>
-            <SheetContent title="Admin navigation" className="w-72">
-              {nav}
-            </SheetContent>
-          </D.Root>
-          <p className="hidden text-sm text-muted-foreground sm:block">
-            Signed in as <span className="font-medium text-foreground">{user.name}</span> · {role.replace("_", " ").toLowerCase()}
-          </p>
-          <div className="ml-auto flex items-center gap-1">
-            <button type="button" onClick={() => start(() => logoutAction())} className="flex h-9 items-center gap-2 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">
-              <LogOut className="size-4" aria-hidden /> Sign out
-            </button>
-          </div>
-        </header>
-        <main id="main" className="mx-auto w-full max-w-[1400px] p-4 md:p-6 lg:p-8">
-          {children}
-        </main>
-      </div>
-    </div>
+    <PanelFrame
+      kind="admin"
+      home="/admin"
+      subtitle="Admin console"
+      navLabel="Admin"
+      groups={groups}
+      storageKey="admin-nav"
+      wide
+      sidebarFooter={(rail, onNavigate) => (
+        <Link href="/dashboard" onClick={onNavigate} className={sidebarFooterLink} title={rail ? "Customer dashboard" : undefined}>
+          <LayoutGrid aria-hidden />
+          <span className={cn("truncate transition-opacity", rail && "lg:opacity-0")}>Customer dashboard</span>
+        </Link>
+      )}
+      userMenu={
+        <UserMenu name={user.name} email={user.email} role={`Platform admin · ${roleLabel}`}>
+          <DropdownMenuItem asChild>
+            <Link href="/dashboard">
+              <LayoutGrid /> Customer dashboard
+            </Link>
+          </DropdownMenuItem>
+          <UserMenuTheme />
+          <DropdownMenuSeparator />
+          <DropdownMenuItem destructive onSelect={() => start(() => logoutAction())}>
+            <LogOut /> Sign out
+          </DropdownMenuItem>
+        </UserMenu>
+      }
+    >
+      {children}
+    </PanelFrame>
   );
 }

@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 export function SubNav({ items, label }: { items: { href: string; label: string; exact?: boolean }[]; label: string }) {
   const pathname = usePathname();
   return (
-    <nav aria-label={label} className="-mx-4 mb-6 overflow-x-auto border-b border-border px-4 md:mx-0 md:px-0">
+    <nav aria-label={label} className="-mx-4 mb-6 overflow-x-auto overflow-y-hidden border-b border-border px-4 md:mx-0 md:px-0">
       <ul className="flex gap-1">
         {items.map((i) => {
           const active = i.exact ? pathname === i.href : pathname === i.href || pathname.startsWith(`${i.href}/`);

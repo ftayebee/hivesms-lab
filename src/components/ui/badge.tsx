@@ -63,7 +63,8 @@ const STATUS_TONES: Record<string, Tone> = {
 /** Consistent status pill; label is translated by the caller (see i18n status dictionary). */
 export function StatusBadge({ status, label, className }: { status: string; label?: string; className?: string }) {
   return (
-    <Badge tone={STATUS_TONES[status] ?? "neutral"} className={className}>
+    <Badge tone={STATUS_TONES[status] ?? "neutral"} data-status className={className}>
+      <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden />
       {label ?? status.charAt(0) + status.slice(1).toLowerCase().replace(/_/g, " ")}
     </Badge>
   );

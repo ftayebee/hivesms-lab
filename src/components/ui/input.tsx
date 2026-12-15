@@ -2,7 +2,7 @@ import { forwardRef } from "react";
 import { cn } from "@/lib/utils";
 
 const fieldBase =
-  "w-full rounded-md border border-input bg-card px-3 text-sm text-foreground shadow-xs transition-colors placeholder:text-muted-foreground/80 focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring/25 disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-destructive aria-[invalid=true]:focus-visible:outline-destructive/25";
+  "peer/field w-full rounded-md border border-input bg-field px-3 text-sm text-foreground shadow-xs transition-colors placeholder:text-muted-foreground/80 focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring/25 disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-destructive aria-[invalid=true]:focus-visible:outline-destructive/25";
 
 export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(({ className, type = "text", ...props }, ref) => (
   <input ref={ref} type={type} className={cn(fieldBase, "h-9 py-1 file:mr-3 file:border-0 file:bg-transparent file:text-sm file:font-medium", className)} {...props} />
@@ -34,7 +34,7 @@ NativeSelect.displayName = "NativeSelect";
 /** Accessible date/time picker using the native control (keyboard + screen-reader friendly). */
 export const DatePicker = forwardRef<HTMLInputElement, Omit<React.InputHTMLAttributes<HTMLInputElement>, "type"> & { withTime?: boolean }>(
   ({ className, withTime = true, ...props }, ref) => (
-    <input ref={ref} type={withTime ? "datetime-local" : "date"} className={cn(fieldBase, "h-9 py-1 [color-scheme:light]", className)} {...props} />
+    <input ref={ref} type={withTime ? "datetime-local" : "date"} className={cn(fieldBase, "h-9 py-1 [color-scheme:inherit]", className)} {...props} />
   ),
 );
 DatePicker.displayName = "DatePicker";

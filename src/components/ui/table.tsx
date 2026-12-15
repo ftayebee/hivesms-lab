@@ -12,11 +12,11 @@ export function Table({ className, caption, children }: { className?: string; ca
     </div>
   );
 }
-export const THead = ({ className, ...p }: React.HTMLAttributes<HTMLTableSectionElement>) => <thead className={cn("bg-surface/70", className)} {...p} />;
+export const THead = ({ className, ...p }: React.HTMLAttributes<HTMLTableSectionElement>) => <thead className={cn("bg-surface/70 [html:has([data-panel])_&]:bg-muted/70", className)} {...p} />;
 export const TBody = ({ className, ...p }: React.HTMLAttributes<HTMLTableSectionElement>) => <tbody className={cn("divide-y divide-border", className)} {...p} />;
-export const TR = ({ className, ...p }: React.HTMLAttributes<HTMLTableRowElement>) => <tr className={cn("transition-colors hover:bg-surface/60", className)} {...p} />;
+export const TR = ({ className, ...p }: React.HTMLAttributes<HTMLTableRowElement>) => <tr className={cn("row-hover transition-colors", className)} {...p} />;
 export const TH = ({ className, ...p }: React.ThHTMLAttributes<HTMLTableCellElement>) => (
-  <th scope="col" className={cn("h-10 whitespace-nowrap border-b border-border px-4 text-left text-xs font-medium text-muted-foreground", className)} {...p} />
+  <th scope="col" className={cn("h-10 whitespace-nowrap border-b border-border px-4 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground", className)} {...p} />
 );
 export const TD = ({ className, ...p }: React.TdHTMLAttributes<HTMLTableCellElement>) => <td className={cn("px-4 py-3 align-middle", className)} {...p} />;
 

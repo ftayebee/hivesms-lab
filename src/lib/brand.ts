@@ -108,5 +108,12 @@ export function brandCss(brand: Brand): string | null {
   const fg = lum > 0.6 ? "#0b1220" : "#ffffff";
   const mix = (t: number) => `#${[r, g, b].map((v) => Math.round(v + (255 - v) * t).toString(16).padStart(2, "0")).join("")}`;
   const dark = `#${[r, g, b].map((v) => Math.round(v * 0.85).toString(16).padStart(2, "0")).join("")}`;
-  return `:root{--primary:${c};--primary-hover:${dark};--primary-foreground:${fg};--primary-soft:${mix(0.9)};--ring:${c};}`;
+  // The panels (globals.css, light or dark): the brand colour for links and focus, and for the
+  // primary buttons in place of the platform blue. Matches the specificity of the theme rules.
+  const panel = "html:has([data-panel]),html[data-theme]:has([data-panel])";
+  return (
+    `:root{--primary:${c};--primary-hover:${dark};--primary-foreground:${fg};--primary-soft:${mix(0.9)};--ring:${c};}` +
+    `${panel}{--primary:${c};--primary-hover:${dark};--primary-foreground:${fg};--primary-soft:rgb(${r} ${g} ${b} / 0.12);--ring:${c};` +
+    `--btn-from:${mix(0.12)};--btn-to:${c};--btn-hover-from:${mix(0.2)};--btn-hover-to:${mix(0.08)};--btn-fg:${fg};--btn-glow:rgb(${r} ${g} ${b} / 0.45);}`
+  );
 }

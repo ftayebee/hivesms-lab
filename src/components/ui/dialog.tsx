@@ -18,10 +18,10 @@ export function DialogContent({
   const widths = { sm: "max-w-sm", md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-4xl" };
   return (
     <D.Portal>
-      <D.Overlay className="fixed inset-0 z-[60] bg-[rgb(10_15_30/0.45)] backdrop-blur-[2px] data-[state=open]:animate-fade-in" />
+      <D.Overlay className="fixed inset-0 z-[60] bg-[rgb(10_15_30/0.45)] backdrop-blur-[2px] data-[state=open]:animate-fade-in [html:has([data-panel])_&]:bg-[var(--backdrop)] [html:has([data-panel])_&]:backdrop-blur-[3px]" />
       <D.Content
         className={cn(
-          "fixed left-1/2 top-1/2 z-[70] flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-lg data-[state=open]:animate-slide-in",
+          "fixed left-1/2 top-1/2 z-[70] flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-lg data-[state=open]:animate-slide-in [html:has([data-panel])_&]:rounded-3xl [html:has([data-panel])_&]:shadow-[var(--shadow-lift)]",
           widths[size],
           className,
         )}
@@ -48,7 +48,7 @@ export function DialogFooter({ className, ...props }: React.HTMLAttributes<HTMLD
   return <div className={cn("flex flex-col-reverse gap-2 border-t border-border bg-surface/60 px-6 py-4 sm:flex-row sm:justify-end", className)} {...props} />;
 }
 export function DialogTitle({ className, ...props }: React.ComponentProps<typeof D.Title>) {
-  return <D.Title className={cn("text-lg font-semibold tracking-tight", className)} {...props} />;
+  return <D.Title className={cn("text-lg font-semibold tracking-tight [html:has([data-panel])_&]:font-bold", className)} {...props} />;
 }
 export function DialogDescription({ className, ...props }: React.ComponentProps<typeof D.Description>) {
   return <D.Description className={cn("text-sm text-muted-foreground", className)} {...props} />;
