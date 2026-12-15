@@ -136,6 +136,8 @@ return [
         'sslcommerz_store_password' => env('PAYMENT_PROVIDER_SECRET', ''),
         'sslcommerz_live' => env('PAYMENT_PROVIDER_LIVE', false),
         'manual_instructions' => 'Transfer the total amount to the account shown on your invoice, then submit the transaction reference below. Credits are added after our team verifies the payment.',
+        // Public IPv4 of this server, shown to admins for gateways that whitelist IPs (Nagad). Empty: resolved from FRONTEND_URL.
+        'server_ip' => env('SERVER_PUBLIC_IP', ''),
     ],
 
     // Fixed-window limits backed by rate_limit_buckets (shared with the Node app during the transition).

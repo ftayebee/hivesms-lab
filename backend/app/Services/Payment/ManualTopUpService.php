@@ -65,7 +65,7 @@ class ManualTopUpService
         $ctx->requirePermission('billing:manage');
         $ctx->assertActive();
         app(WhiteLabelService::class)->assertCanTopUp($ctx->organizationId);
-        $method = $this->methods->find((string) $input['paymentMethodId'], true);
+        $method = $this->methods->findManual((string) $input['paymentMethodId'], true);
         $policy = $this->settings->manualPaymentPolicy();
         $billing = $this->settings->billingPolicy();
 

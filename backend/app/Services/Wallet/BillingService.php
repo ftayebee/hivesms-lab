@@ -23,6 +23,7 @@ use App\Support\Money;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -71,12 +72,13 @@ class BillingService
     }
 
     /** @return array{payment: Payment, checkout: array<string, mixed>} */
-    public function createTopUp(TenantContext $ctx, ?string $packageId, ?string $amount, string $providerKey, array $customer): array
+    public function createTopUp(TenantContext $ctx, ?string $packageId, ?string $amount, string $providerKey, array $customer, ?string $clientIp = null): array
     {
         $ctx->requirePermission('billing:manage');
         $ctx->assertActive();
         app(WhiteLabelService::class)->assertCanTopUp($ctx->organizationId);
         $provider = $this->providers->provider($providerKey);
+        $gatewayMethod = $this->providers->gatewayMethod($providerKey);
         if (! $provider) {
             throw new AppException(ErrorCode::VALIDATION_ERROR, 'That payment method is not available.', ['field' => 'provider']);
         }
@@ -90,25 +92,35 @@ class BillingService
             'organizationId' => $ctx->organizationId, 'provider' => $provider->key(), 'packageId' => $b['packageId'],
             'amount' => $b['subtotal'], 'vatRate' => $b['vatRate'], 'vatAmount' => $b['vatAmount'], 'total' => $b['total'],
             'creditAmount' => $b['creditAmount'], 'method' => $provider->displayName(), 'initiatedById' => $ctx->userId,
+            'paymentMethodId' => $gatewayMethod?->id,
             'metadata' => ['label' => $b['label'], 'bonusPercent' => $b['bonusPercent']],
         ]);
-        $base = rtrim((string) config('app.url'), '/');
+        // Gateways call back over the internet: the public site (which forwards /api/v1/payments/*
+        // and /api/v1/webhooks/payments/* to this API), never APP_URL (the internal http://api).
+        $base = rtrim((string) config('smsflow.frontend_url'), '/');
+        $key = $provider->key();
+        $pid = rawurlencode($payment->id);
         try {
             $checkout = $provider->createCheckout([
                 'paymentId' => $payment->id, 'total' => Money::round($b['total'], 2), 'currency' => 'BDT', 'description' => "SMS wallet top-up ({$b['label']})",
                 'customer' => ['name' => $customer['name'], 'email' => $customer['email'], 'phone' => $customer['phone'] ?? null, 'organization' => (string) $orgName],
-                'successUrl' => "{$base}/api/v1/payments/{$provider->key()}/return?status=success",
-                'failUrl' => "{$base}/api/v1/payments/{$provider->key()}/return?status=fail",
-                'cancelUrl' => "{$base}/api/v1/payments/{$provider->key()}/return?status=cancel",
-                'callbackUrl' => "{$base}/api/v1/webhooks/payments/{$provider->key()}",
+                'successUrl' => "{$base}/api/v1/payments/{$key}/return?status=success&payment={$pid}",
+                'failUrl' => "{$base}/api/v1/payments/{$key}/return?status=fail&payment={$pid}",
+                'cancelUrl' => "{$base}/api/v1/payments/{$key}/return?status=cancel&payment={$pid}",
+                'returnUrl' => "{$base}/api/v1/payments/{$key}/return?payment={$pid}",
+                'callbackUrl' => "{$base}/api/v1/webhooks/payments/{$key}?payment={$pid}",
+                'clientIp' => $clientIp,
             ]);
         } catch (Throwable $e) {
+            Log::warning('payment checkout could not start', ['provider' => $key, 'paymentId' => $payment->id, 'error' => $e->getMessage()]);
             $payment->forceFill(['status' => 'FAILED', 'failureReason' => 'Could not start the payment session.'])->save();
             throw new AppException(ErrorCode::PAYMENT_FAILED, 'Could not start the payment. Try again or choose another method.');
         }
         $payment->forceFill([
             'providerRef' => $checkout['type'] === 'redirect' ? ($checkout['providerRef'] ?? null) : null,
-            'metadata' => ['label' => $b['label'], 'bonusPercent' => $b['bonusPercent'], 'checkout' => $checkout['type']],
+            // gatewayRef: the gateway's own id for this checkout; callbacks are verified against it.
+            'metadata' => ['label' => $b['label'], 'bonusPercent' => $b['bonusPercent'], 'checkout' => $checkout['type'],
+                'gatewayRef' => $checkout['type'] === 'redirect' ? ($checkout['providerRef'] ?? null) : null],
         ])->save();
         $this->audit->log('payment.create', $ctx->actor(), $ctx->organizationId, 'payment', $payment->id, ['provider' => $provider->key(), 'total' => Money::round($b['total'], 2)]);
 

@@ -35,7 +35,7 @@ class ManualTopUpController extends ApiController
         $ctx = $this->tenant($request);
         $ctx->requirePermission('billing:read');
         $billing = $settings->billingPolicy();
-        $methods = $this->whiteLabels->isResellerCustomer($ctx->organizationId) ? collect() : $this->methods->active();
+        $methods = $this->whiteLabels->isResellerCustomer($ctx->organizationId) ? collect() : $this->methods->activeManual();
 
         return $this->ok([
             'methods' => $methods->map(fn ($m) => PaymentMethodService::publicShape($m))->values(),

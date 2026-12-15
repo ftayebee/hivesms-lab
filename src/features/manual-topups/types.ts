@@ -1,12 +1,15 @@
-/** Shapes of the Laravel manual top-up API (docs/22). */
+/** Shapes of the Laravel payment-method and manual top-up API (docs/22, docs/26). */
 
-export type PaymentMethodType = "BKASH" | "NAGAD" | "ROCKET" | "BANK" | "OTHER";
+export type ManualMethodType = "BKASH" | "NAGAD" | "ROCKET" | "BANK" | "OTHER";
+export type GatewayMethodType = "STRIPE" | "SSLCOMMERZ" | "EPS" | "BKASH_PGW" | "NAGAD_PGW" | "AAMARPAY" | "SHURJOPAY";
+export type PaymentMethodType = ManualMethodType | GatewayMethodType;
 
 export interface PaymentMethod {
   id: string;
   type: PaymentMethodType;
   displayName: string;
-  accountNumber: string;
+  /** Null for online gateways (they have no receiving account). */
+  accountNumber: string | null;
   accountName: string | null;
   accountType: string | null;
   bankName: string | null;
@@ -21,6 +24,14 @@ export interface PaymentMethod {
 }
 
 export interface AdminPaymentMethod extends PaymentMethod {
+  kind: "manual" | "gateway";
+  gatewayKey: string | null;
+  /** Gateway settings that are not secret (null for manual methods). */
+  config: Record<string, string | null> | null;
+  /** Which secret fields have a stored value. The values themselves are never sent. */
+  secretsSet: Record<string, boolean>;
+  /** Gateway test mode (null for manual methods). */
+  sandbox: boolean | null;
   active: boolean;
   sortOrder: number;
   qrName: string | null;
@@ -81,4 +92,46 @@ export const TOPUP_BADGE: Record<TopUpStatus, string> = {
   refunded: "REFUNDED",
 };
 
-export const METHOD_LABEL: Record<PaymentMethodType, string> = { BKASH: "bKash", NAGAD: "Nagad", ROCKET: "Rocket", BANK: "Bank transfer", OTHER: "Other" };
+export const METHOD_LABEL: Record<PaymentMethodType, string> = {
+  BKASH: "bKash (personal/merchant number)",
+  NAGAD: "Nagad (personal/merchant number)",
+  ROCKET: "Rocket",
+  BANK: "Bank transfer",
+  OTHER: "Other",
+  STRIPE: "Stripe",
+  SSLCOMMERZ: "SSLCommerz",
+  EPS: "EPS",
+  BKASH_PGW: "bKash payment gateway",
+  NAGAD_PGW: "Nagad payment gateway",
+  AAMARPAY: "aamarPay",
+  SHURJOPAY: "ShurjoPay",
+};
+
+/** One field a payment method type needs (GatewayCatalog.php). */
+export interface CatalogField {
+  name: string;
+  label: string;
+  input: "text" | "secret" | "textarea" | "secretTextarea" | "select";
+  required: boolean;
+  secret: boolean;
+  max: number;
+  pattern: string | null;
+  patternMessage: string | null;
+  hint: string | null;
+  placeholder: string | null;
+  options: string[];
+}
+
+export interface CatalogEntry {
+  type: PaymentMethodType;
+  label: string;
+  group: "manual" | "gateway";
+  description: string;
+  docsUrl: string | null;
+  /** Whether the gateway has a separate sandbox (Stripe follows its key prefix instead). */
+  sandbox: boolean;
+  /** Setup notes with this site's webhook URL and server IP filled in. */
+  setup: string | null;
+  gatewayKey: string | null;
+  fields: CatalogField[];
+}

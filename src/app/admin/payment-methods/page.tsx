@@ -4,22 +4,25 @@ import { PageHeader } from "@/components/shared/states";
 import { requirePlatform } from "@/lib/auth/session";
 import { laravelPage } from "@/lib/laravel-api";
 import { laravelEnabled } from "@/lib/laravel/flags";
-import { adminMethods } from "@/features/manual-topups/laravel";
+import { adminMethods, methodCatalog } from "@/features/manual-topups/laravel";
 import { PaymentMethodsManager } from "@/features/manual-topups/components/method-editor";
 
 export const metadata = { title: "Payment methods" };
 
-/** Payment Receiving Details (docs/22): SUPER_ADMIN only, password-confirmed, audited. */
+/** Payment methods (docs/22, docs/26): receiving accounts and online gateways. Password-confirmed, audited. */
 export default async function PaymentMethodsPage() {
   if (!laravelEnabled("manualTopups")) notFound();
   await requirePlatform("admin:settings:manage");
-  const methods = await laravelPage(() => adminMethods());
+  const [methods, catalog] = await laravelPage(() => Promise.all([adminMethods(), methodCatalog()]));
   return (
     <>
-      <PageHeader title="Payment receiving details" description="Accounts customers pay into for manual wallet top-ups (bKash, Nagad, Rocket, bank). Only enter accounts you have verified. Changes are audited with before/after values." />
+      <PageHeader
+        title="Payment methods"
+        description="Receiving accounts for manual top-ups (bKash, Nagad, Rocket, bank) and online payment gateways (Stripe, SSLCommerz, EPS, bKash and Nagad gateways, aamarPay, ShurjoPay). Each type asks for exactly the details that gateway needs. Gateway secrets are stored encrypted and never shown again. Changes are audited."
+      />
       <Card>
         <CardContent className="pt-5">
-          <PaymentMethodsManager methods={methods} />
+          <PaymentMethodsManager methods={methods} catalog={catalog} />
         </CardContent>
       </Card>
     </>

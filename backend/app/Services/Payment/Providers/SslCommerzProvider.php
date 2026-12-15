@@ -69,7 +69,7 @@ class SslCommerzProvider implements PaymentProviderInterface
         return ['type' => 'redirect', 'url' => (string) $body['GatewayPageURL'], 'providerRef' => $body['sessionkey'] ?? null];
     }
 
-    public function handleCallback(array $query, array $form): ?array
+    public function handleCallback(array $query, array $form, array $context = []): ?array
     {
         $tranId = (string) ($form['tran_id'] ?? $query['tran_id'] ?? '');
         $valId = (string) ($form['val_id'] ?? '');

@@ -64,7 +64,7 @@ async function staff<T>(permission: PlatformPermission, fn: () => Promise<{ data
 export interface MethodForm {
   type: string;
   displayName: string;
-  accountNumber: string;
+  accountNumber?: string;
   accountName?: string;
   accountType?: string;
   bankName?: string;
@@ -76,27 +76,33 @@ export interface MethodForm {
   requireProof: boolean;
   requireSenderNumber: boolean;
   active: boolean;
+  /** Gateway settings and secrets; a blank secret keeps the stored one. */
+  config?: Record<string, string>;
+  sandbox?: boolean;
   currentPassword: string;
 }
 
+const METHODS_PATH = "/admin/payment-methods";
+
 function clean(f: MethodForm) {
   const out: Record<string, unknown> = { ...f };
-  for (const k of ["accountName", "accountType", "bankName", "branchName", "routingNumber", "instructions", "minAmount", "maxAmount"] as const) {
+  for (const k of ["accountNumber", "accountName", "accountType", "bankName", "branchName", "routingNumber", "instructions", "minAmount", "maxAmount"] as const) {
     if (!f[k] || String(f[k]).trim() === "") out[k] = null;
   }
+  if (f.config) out.config = Object.fromEntries(Object.entries(f.config).map(([k, v]) => [k, v.trim() === "" ? null : v.trim()]));
   return out;
 }
 
 export async function saveMethodAction(id: string | null, form: MethodForm): Promise<ActionResult<AdminPaymentMethod>> {
-  return staff("admin:settings:manage", () => (id ? laravel.put<AdminPaymentMethod>(`admin/payment-methods/${encodeURIComponent(id)}`, clean(form)) : laravel.post<AdminPaymentMethod>("admin/payment-methods", clean(form))), ["/admin/settings/payment-methods"]);
+  return staff("admin:settings:manage", () => (id ? laravel.put<AdminPaymentMethod>(`admin/payment-methods/${encodeURIComponent(id)}`, clean(form)) : laravel.post<AdminPaymentMethod>("admin/payment-methods", clean(form))), [METHODS_PATH]);
 }
 
 export async function deleteMethodAction(id: string, currentPassword: string): Promise<ActionResult<unknown>> {
-  return staff("admin:settings:manage", () => laravel.delete(`admin/payment-methods/${encodeURIComponent(id)}`, { body: { currentPassword } }), ["/admin/settings/payment-methods"]);
+  return staff("admin:settings:manage", () => laravel.delete(`admin/payment-methods/${encodeURIComponent(id)}`, { body: { currentPassword } }), [METHODS_PATH]);
 }
 
 export async function reorderMethodsAction(ids: string[]): Promise<ActionResult<unknown>> {
-  return staff("admin:settings:manage", () => laravel.post("admin/payment-methods/reorder", { ids }), ["/admin/settings/payment-methods"]);
+  return staff("admin:settings:manage", () => laravel.post("admin/payment-methods/reorder", { ids }), [METHODS_PATH]);
 }
 
 export async function uploadQrAction(id: string, formData: FormData): Promise<ActionResult<AdminPaymentMethod>> {
@@ -106,7 +112,7 @@ export async function uploadQrAction(id: string, formData: FormData): Promise<Ac
   const form = new FormData();
   form.set("file", file, file.name);
   if (typeof password === "string") form.set("currentPassword", password);
-  return staff("admin:settings:manage", () => laravel.post<AdminPaymentMethod>(`admin/payment-methods/${encodeURIComponent(id)}/qr`, form), ["/admin/settings/payment-methods"]);
+  return staff("admin:settings:manage", () => laravel.post<AdminPaymentMethod>(`admin/payment-methods/${encodeURIComponent(id)}/qr`, form), [METHODS_PATH]);
 }
 
 export async function markUnderReviewAction(id: string): Promise<ActionResult<AdminTopUpRequest>> {

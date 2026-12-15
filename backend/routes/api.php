@@ -449,6 +449,7 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         // Manual payment methods + requests (docs/22).
         Route::middleware('feature:manual_topups')->group(function (): void {
             Route::middleware('platform:admin:settings:manage')->group(function (): void {
+                Route::get('payment-methods/catalog', [AdminManualPaymentController::class, 'catalog'])->name('payment-methods.catalog');
                 Route::get('payment-methods', [AdminManualPaymentController::class, 'methods'])->name('payment-methods.index');
                 Route::post('payment-methods', [AdminManualPaymentController::class, 'storeMethod'])->name('payment-methods.store');
                 Route::post('payment-methods/reorder', [AdminManualPaymentController::class, 'reorder'])->name('payment-methods.reorder');

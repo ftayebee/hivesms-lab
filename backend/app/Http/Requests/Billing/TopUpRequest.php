@@ -12,7 +12,7 @@ class TopUpRequest extends ApiRequest
         return [
             'packageId' => ['nullable', 'uuid', 'required_without:amount'],
             'amount' => ['nullable', 'numeric', 'gt:0', 'max:10000000', 'required_without:packageId'],
-            'provider' => [$this->routeIs('*.preview') ? 'nullable' : 'required', 'string', 'max:30'],
+            'provider' => [$this->routeIs('*.preview') ? 'nullable' : 'required', 'string', 'max:60'],
         ];
     }
 

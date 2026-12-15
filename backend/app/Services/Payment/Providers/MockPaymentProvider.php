@@ -37,7 +37,7 @@ class MockPaymentProvider implements PaymentProviderInterface
         return ['type' => 'redirect', 'url' => "/dashboard/wallet/mock-checkout/{$req['paymentId']}"];
     }
 
-    public function handleCallback(array $query, array $form): ?array
+    public function handleCallback(array $query, array $form, array $context = []): ?array
     {
         return null;
     }

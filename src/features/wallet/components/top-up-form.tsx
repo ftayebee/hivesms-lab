@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
-import { CreditCard, Landmark, FlaskConical, ShieldCheck } from "lucide-react";
+import { CreditCard, Landmark, FlaskConical, ShieldCheck, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -15,13 +15,14 @@ import { startCheckoutAction } from "../actions";
 
 export interface TopUpFormProps {
   packages: { id: string; name: string; amount: number; bonusPercent: number }[];
-  providers: { key: string; name: string; description: string; verified: boolean }[];
+  /** type/sandbox are set for gateway payment methods (key "gw:<id>"). */
+  providers: { key: string; name: string; description: string; verified: boolean; type?: string; sandbox?: boolean }[];
   vatRatePercent: number;
   minimum: number;
   maximum: number;
 }
 
-const ICONS: Record<string, typeof CreditCard> = { mock: FlaskConical, manual: Landmark, sslcommerz: CreditCard };
+const ICONS: Record<string, typeof CreditCard> = { mock: FlaskConical, manual: Landmark, sslcommerz: CreditCard, BKASH_PGW: Smartphone, NAGAD_PGW: Smartphone };
 
 export function TopUpForm({ packages, providers, vatRatePercent, minimum, maximum }: TopUpFormProps) {
   const [state, action, pending] = useActionState(startCheckoutAction, null);
@@ -68,7 +69,7 @@ export function TopUpForm({ packages, providers, vatRatePercent, minimum, maximu
           <legend className="mb-3 text-sm font-medium">2. Payment method</legend>
           <div className="grid gap-3 sm:grid-cols-2">
             {providers.map((p) => {
-              const Icon = ICONS[p.key] ?? CreditCard;
+              const Icon = ICONS[p.type ?? p.key] ?? CreditCard;
               return (
                 <label key={p.key} className={cn("flex cursor-pointer gap-3 rounded-lg border p-3", provider === p.key ? "border-primary bg-primary-soft/60 ring-1 ring-primary" : "border-border hover:bg-muted/50")}>
                   <input type="radio" name="provider" value={p.key} checked={provider === p.key} onChange={() => setProvider(p.key)} className="sr-only" />
@@ -77,7 +78,8 @@ export function TopUpForm({ packages, providers, vatRatePercent, minimum, maximu
                     <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
                       {p.name}
                       {p.key === "mock" && <Badge tone="warning">Test only</Badge>}
-                      {!p.verified && <Badge tone="neutral">Unverified integration</Badge>}
+                      {p.sandbox && <Badge tone="warning">Test mode</Badge>}
+                      {!p.verified && !p.type && <Badge tone="neutral">Unverified integration</Badge>}
                     </span>
                     <span className="mt-0.5 block text-xs text-muted-foreground">{p.description}</span>
                   </span>

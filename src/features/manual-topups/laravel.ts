@@ -1,6 +1,6 @@
 import "server-only";
 import { laravel, laravelData } from "@/lib/laravel-api";
-import type { AdminPaymentMethod, AdminTopUpRequest, PaymentMethod, TopUpRequest } from "./types";
+import type { AdminPaymentMethod, AdminTopUpRequest, CatalogEntry, PaymentMethod, TopUpRequest } from "./types";
 
 /** Reads for the wallet and admin pages (Laravel only, opt-in `manualTopups`). */
 
@@ -15,6 +15,11 @@ export async function customerRequests(page = 1) {
 
 export async function adminMethods() {
   return laravelData<AdminPaymentMethod[]>("admin/payment-methods");
+}
+
+/** Every method type with the fields it needs (manual accounts and online gateways). */
+export async function methodCatalog() {
+  return laravelData<CatalogEntry[]>("admin/payment-methods/catalog");
 }
 
 export async function adminRequests(q: { status?: string; from?: string; to?: string; methodId?: string; q?: string; page: number }) {
