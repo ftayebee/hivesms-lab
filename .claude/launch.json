@@ -4,7 +4,12 @@
     {
       "name": "api-prodcopy",
       "runtimeExecutable": "C:/xampp/php/php.exe",
-      "runtimeArgs": ["backend/artisan", "serve", "--host=127.0.0.1", "--port=8002"],
+      "runtimeArgs": [
+        "backend/artisan",
+        "serve",
+        "--host=127.0.0.1",
+        "--port=8002"
+      ],
       "port": 8002,
       "env": {
         "DB_DATABASE": "smsflow",
@@ -22,7 +27,13 @@
     {
       "name": "web-prodcopy",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "--", "--port", "3240"],
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "3240"
+      ],
       "port": 3240,
       "env": {
         "PORT": "3240",
@@ -58,7 +69,12 @@
     {
       "name": "api-local",
       "runtimeExecutable": "C:/xampp/php/php.exe",
-      "runtimeArgs": ["backend/artisan", "serve", "--host=127.0.0.1", "--port=8001"],
+      "runtimeArgs": [
+        "backend/artisan",
+        "serve",
+        "--host=127.0.0.1",
+        "--port=8001"
+      ],
       "port": 8001,
       "env": {
         "DB_DATABASE": "smsflow_api_test2",
@@ -71,13 +87,23 @@
         "FEATURE_REPORT_IMPORT": "true",
         "FEATURE_WHITE_LABEL": "true",
         "WHITE_LABEL_CNAME_TARGET": "panel.smsflowbd.com",
-        "FRONTEND_URL": "http://localhost:3220"
+        "FRONTEND_URL": "http://localhost:3220",
+        "MAIL_MAILER": "log",
+        "APP_URL": "http://127.0.0.1:8001",
+        "FEATURE_PHONE_VERIFICATION": "true",
+        "FEATURE_REGISTRATION_OPEN": "true"
       }
     },
     {
       "name": "web-laravel",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "--", "--port", "3220"],
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "3220"
+      ],
       "port": 3220,
       "env": {
         "PORT": "3220",
@@ -91,7 +117,10 @@
     {
       "name": "prod-deaddb",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "start"],
+      "runtimeArgs": [
+        "run",
+        "start"
+      ],
       "port": 3230,
       "env": {
         "PORT": "3230",
