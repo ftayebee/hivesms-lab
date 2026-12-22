@@ -16,6 +16,9 @@ x-api: &api
   <<: *env
   build: ./backend
   image: smsflow-api
+  # tini as PID 1 reaps orphaned children. Without it the scheduler's background runs (sms:work)
+  # pile up as zombies until the container's PID limit is reached, and then nothing is sent.
+  init: true
   environment: &api-environment
     APP_ENV: production
     APP_DEBUG: "false"
