@@ -42,6 +42,10 @@ export async function assignCatalogAction(id: string, organizationIds: string[])
   return run("admin:sender_catalog:manage", () => laravel.put(`admin/sender-catalog/${encodeURIComponent(id)}/assignments`, { organizationIds }), "/admin/sender-catalog", "Assignments saved.");
 }
 
+export async function saveReportCardsAction(cards: Record<string, boolean>, acceptedAsDelivered: boolean): Promise<ActionResult> {
+  return run("admin:settings:manage", () => laravel.put("admin/settings/report-display", { cards, acceptedAsDelivered }), "/admin/settings", "Report cards saved.");
+}
+
 export async function saveProcessingAction(body: Record<string, unknown>): Promise<ActionResult> {
   return run("admin:settings:manage", () => laravel.put("admin/settings/campaign-processing", body), "/admin/processing", "Settings saved.");
 }

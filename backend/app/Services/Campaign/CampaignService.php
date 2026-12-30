@@ -551,7 +551,8 @@ class CampaignService
             'unknown' => (int) $row->unknown,
             'batchSize' => $batchSize,
             'currentBatch' => (int) $c->currentBatch,
-            'totalBatches' => (int) ceil($total / $batchSize),
+            // Retried messages go out in extra batches.
+            'totalBatches' => max((int) ceil($total / $batchSize), (int) $c->currentBatch),
             'percent' => $total > 0 ? round($processed * 100 / $total, 1) : 0.0,
             'estimatedSecondsRemaining' => $eta,
             'lastBatchAt' => Dhaka::iso($c->lastBatchAt),
@@ -574,22 +575,23 @@ class CampaignService
     {
         $ctx->requirePermission('reports:export');
         $c = $this->owned($ctx, $id);
-        $write(Csv::bom().Csv::line(['phone', 'status', 'operator', 'segments', 'cost_bdt', 'refunded', 'error', 'queued_at', 'submitted_at', 'delivered_at', 'failed_at', 'message_id', 'sender_id', 'batch', 'provider_reference', 'provider_code', 'message']));
+        $showCost = $this->settings->reportCards()['cost'];
+        $write(Csv::bom().Csv::line(['phone', 'status', 'operator', 'segments', ...($showCost ? ['cost_bdt'] : []), 'refunded', 'error', 'queued_at', 'submitted_at', 'delivered_at', 'failed_at', 'message_id', 'sender_id', 'batch', 'provider_reference', 'provider_code', 'message']));
         Message::query()->where('organizationId', $ctx->organizationId)->where('campaignId', $id)
             ->select(['id', 'to', 'status', 'operator', 'segments', 'cost', 'refundedAt', 'errorMessage', 'queuedAt', 'submittedAt', 'deliveredAt', 'failedAt', 'senderValue', 'batchNumber', 'providerMessageId', 'providerStatusCode', 'body'])
-            ->chunkById(5000, function ($rows) use ($write) {
+            ->chunkById(5000, function ($rows) use ($write, $showCost) {
                 $out = '';
                 foreach ($rows as $m) {
                     // Csv::line() neutralises formula prefixes (=, +, -, @) in every cell, CSV data included.
-                    $out .= Csv::line([$m->to, $m->status->value, $m->operator, $m->segments, Money::round((string) $m->cost, 2), $m->refundedAt ? 'yes' : 'no', $m->errorMessage, $m->queuedAt, $m->submittedAt, $m->deliveredAt, $m->failedAt, $m->id, $m->senderValue, $m->batchNumber, $m->providerMessageId, $m->providerStatusCode, $m->body]);
+                    $out .= Csv::line([$m->to, $m->status->value, $m->operator, $m->segments, ...($showCost ? [Money::round((string) $m->cost, 2)] : []), $m->refundedAt ? 'yes' : 'no', $m->errorMessage, $m->queuedAt, $m->submittedAt, $m->deliveredAt, $m->failedAt, $m->id, $m->senderValue, $m->batchNumber, $m->providerMessageId, $m->providerStatusCode, $m->body]);
                 }
                 $write($out);
             });
         CampaignRecipient::query()->where('campaignId', $id)->where('status', '!=', 'INCLUDED')->select(['id', 'phone', 'status'])
-            ->chunkById(5000, function ($rows) use ($write) {
+            ->chunkById(5000, function ($rows) use ($write, $showCost) {
                 $out = '';
                 foreach ($rows as $s) {
-                    $out .= Csv::line([$s->phone, $s->status->value, '', 0, '0.00', 'no', 'Not sent', '', '', '', '', '', '', '', '', '', '']);
+                    $out .= Csv::line([$s->phone, $s->status->value, '', 0, ...($showCost ? ['0.00'] : []), 'no', 'Not sent', '', '', '', '', '', '', '', '', '', '']);
                 }
                 $write($out);
             });

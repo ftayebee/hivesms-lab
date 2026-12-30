@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Reports;
 
 use App\Exceptions\AppException;
 use App\Http\Controllers\Api\V1\ApiController;
+use App\Services\Platform\SettingsService;
 use App\Services\Report\CampaignReportService;
 use App\Services\Report\ReportService;
 use App\Support\DateRange;
@@ -56,11 +57,17 @@ class CampaignReportController extends ApiController
         return $this->ok(['shareToken' => null]);
     }
 
+    /** GET /public/report-display: which report cards to show (set by platform staff). */
+    public function display(SettingsService $settings): JsonResponse
+    {
+        return $this->ok(['cards' => $settings->reportCards()]);
+    }
+
     /** GET /public/live-reports/{token}: read-only live report, phone numbers partly hidden. */
     public function live(Request $request, string $token): JsonResponse
     {
         $c = $this->reports->byToken($token) ?? throw new AppException(ErrorCode::NOT_FOUND, 'This report link is not valid or has been turned off.');
-        $data = $this->reports->detail($c->organizationId, $c, null, $this->page($request), maskPhones: true);
+        $data = $this->reports->detail($c->organizationId, $c, null, $this->page($request), shared: true);
         unset($data['campaign']['id']);
 
         return $this->ok($data + CampaignReportService::sharedBy($c));

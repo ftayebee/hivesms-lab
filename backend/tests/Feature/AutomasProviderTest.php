@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Campaign;
 use App\Models\Message;
 use App\Services\Messaging\DispatcherService;
 use App\Services\Platform\SettingsService;
@@ -180,6 +181,76 @@ class AutomasProviderTest extends TestCase
         $this->assertSame([], $p->parseDeliveryWebhook(new WebhookRequest([], '', ['token' => 's', 'result' => 'delivered', 'foo' => 'bar'])));
     }
 
+    public function test_accepted_messages_count_as_delivered_per_batch_when_switched_on(): void
+    {
+        config(['smsflow.sms.provider' => 'automas', 'smsflow.sms.provider_api_key' => 'k', 'smsflow.sms.provider_webhook_secret' => 'dlr-secret']);
+        app(SettingsService::class)->clearCache();
+        config(['smsflow.sms.inline_dispatch_max' => 0]); // launch only queues: the batches are run below
+        $n = 600;
+        // The 25th number is refused by Automas: it stays failed and refunded.
+        Http::fake([self::URL => function ($request) use (&$n) {
+            return Http::response(['response' => [['status' => str_ends_with($request['msisdn'], '25') ? 105 : 0, 'id' => ++$n]]]);
+        }]);
+        $url = '/api/v1/admin/settings/report-display';
+        $cards = ['cards' => app(SettingsService::class)->reportCards()];
+        $admin = $this->staff('SUPER_ADMIN');
+        $this->getJson($url, $admin)->assertOk()->assertJsonPath('data.acceptedAsDelivered', false);
+        $this->putJson($url, $cards + ['acceptedAsDelivered' => true], $admin)->assertOk()->assertJsonPath('data.acceptedAsDelivered', true);
+        // Saving only the cards leaves the switch alone.
+        $this->putJson($url, $cards, $admin)->assertOk()->assertJsonPath('data.acceptedAsDelivered', true);
+
+        $t = $this->tenant('100');
+        $numbers = implode("\n", array_map(fn ($i) => '017123456'.sprintf('%02d', $i), range(1, 25)));
+        $id = $this->postJson('/api/v1/app/campaigns/submit', ['name' => 'Batches', 'smsType' => 'TRANSACTIONAL', 'message' => 'Hello', 'numbers' => $numbers, 'batchSize' => 10], $t['headers'])->assertStatus(202)->json('data.id');
+        $seen = [];
+        for ($i = 0; $i < 3; $i++) {
+            app(DispatcherService::class)->processCampaignBatches(1);
+            $seen[] = $this->getJson("/api/v1/app/campaigns/{$id}/progress", $t['headers'])->assertOk()->json('data.progress');
+        }
+        $this->assertSame([10, 20, 25], array_map(fn ($p) => $p['delivered'] + $p['failed'], $seen));
+        $this->assertSame([24, 1], [$seen[2]['delivered'], $seen[2]['failed']]);
+        $c = Campaign::query()->findOrFail($id);
+        $this->assertSame([24, 1], [$c->deliveredCount, $c->failedCount]);
+
+        // A real failure report still wins over an assumed delivery, once.
+        $m = Message::query()->where('campaignId', $id)->where('status', 'DELIVERED')->firstOrFail();
+        foreach ([1, 0] as $applied) {
+            $this->getJson("/api/v1/webhooks/sms/automas?token=dlr-secret&result=failed&msgid={$m->providerMessageId}")->assertOk()->assertJsonPath('applied', $applied);
+        }
+        $m->refresh();
+        $this->assertSame('FAILED', $m->status->value);
+        $this->assertNull($m->deliveredAt);
+        $this->assertNotNull($m->refundedAt);
+        $c->refresh();
+        $this->assertSame([23, 2], [$c->deliveredCount, $c->failedCount]);
+    }
+
+    public function test_only_an_accepted_reply_with_an_id_counts_as_delivered(): void
+    {
+        config(['smsflow.sms.provider' => 'automas', 'smsflow.sms.provider_api_key' => 'k', 'smsflow.accepted_as_delivered' => true]);
+        app(SettingsService::class)->clearCache();
+        // Recorded from Automas: a refused message carries an id as well.
+        $replies = ['01712345671' => ['status' => 0, 'id' => 16459296], '01712345672' => ['status' => 0], '01712345673' => ['status' => 105, 'id' => 15564106]];
+        Http::fake([self::URL => fn ($request) => Http::response(['response' => [$replies['0'.substr($request['msisdn'], 3)]]])]);
+        $k = $this->apiKey($this->tenant('10')['org']);
+        $ids = array_map(fn ($to) => $this->postJson('/api/v1/sms/send', ['to' => (string) $to, 'message' => 'one'], $k['headers'])->assertStatus(202)->json('data.message_id'), array_keys($replies));
+        app(DispatcherService::class)->processQueue();
+        $this->assertSame(['DELIVERED', 'SUBMITTED', 'REJECTED'], array_map(fn ($id) => Message::query()->findOrFail($id)->status->value, $ids));
+    }
+
+    public function test_a_confirmed_delivery_is_never_overwritten_by_a_later_failure(): void
+    {
+        config(['smsflow.sms.provider' => 'automas', 'smsflow.sms.provider_api_key' => 'k', 'smsflow.sms.provider_webhook_secret' => 'dlr-secret', 'smsflow.accepted_as_delivered' => true]);
+        app(SettingsService::class)->clearCache();
+        Http::fake([self::URL => Http::response(['response' => [['status' => 0, 'id' => 701]]])]);
+        $k = $this->apiKey($this->tenant('10')['org']);
+        $this->postJson('/api/v1/sms/send', ['to' => '01712345678', 'message' => 'one'], $k['headers'])->assertStatus(202);
+        app(DispatcherService::class)->processQueue();
+        $this->getJson('/api/v1/webhooks/sms/automas?token=dlr-secret&result=delivered&msgid=701')->assertOk();
+        $this->getJson('/api/v1/webhooks/sms/automas?token=dlr-secret&result=failed&msgid=701')->assertOk()->assertJsonPath('applied', 0);
+        $this->assertSame('DELIVERED', Message::query()->where('providerMessageId', '701')->sole()->status->value);
+    }
+
     public function test_a_dlr_push_moves_the_message_to_delivered_or_failed(): void
     {
         config(['smsflow.sms.provider' => 'automas', 'smsflow.sms.provider_api_key' => 'k', 'smsflow.sms.provider_webhook_secret' => 'dlr-secret']);
@@ -188,8 +259,8 @@ class AutomasProviderTest extends TestCase
 
         $t = $this->tenant('10');
         $k = $this->apiKey($t['org']);
-        $a = $this->postJson('/api/v1/sms/send', ['to' => '01712345678', 'message' => 'one'], $k['headers'])->assertStatus(202)->json('data.message_id');
-        $b = $this->postJson('/api/v1/sms/send', ['to' => '01712345679', 'message' => 'two'], $k['headers'])->assertStatus(202)->json('data.message_id');
+        $this->postJson('/api/v1/sms/send', ['to' => '01712345678', 'message' => 'one'], $k['headers'])->assertStatus(202);
+        $this->postJson('/api/v1/sms/send', ['to' => '01712345679', 'message' => 'two'], $k['headers'])->assertStatus(202);
         app(DispatcherService::class)->processQueue();
 
         $this->getJson('/api/v1/webhooks/sms/automas?result=delivered&msgid=501')->assertStatus(401);
@@ -198,8 +269,9 @@ class AutomasProviderTest extends TestCase
         // A replayed push changes nothing.
         $this->getJson('/api/v1/webhooks/sms/automas?token=dlr-secret&result=delivered&msgid=501')->assertOk()->assertJsonPath('applied', 0);
 
-        $this->assertSame('DELIVERED', Message::query()->find($a)->status->value);
-        $this->assertSame('FAILED', Message::query()->find($b)->status->value);
+        // By Automas id: two messages queued in the same millisecond go out in either order.
+        $status = fn (string $id) => Message::query()->where('providerMessageId', $id)->sole()->status->value;
+        $this->assertSame(['DELIVERED', 'FAILED'], [$status('501'), $status('502')]);
     }
 
     public function test_is_registered_and_resolved_from_settings_with_the_stored_key(): void

@@ -11,6 +11,7 @@ import { formatDateTime, formatNumber, formatPercent } from "@/lib/format";
 import { getBrand } from "@/lib/brand";
 import { getT } from "@/i18n/server";
 import { LaravelApiError } from "@/lib/laravel/errors";
+import { reportCards } from "@/features/reports/cards";
 import { liveReport } from "@/features/reports/laravel";
 import { CampaignReportTable, DeliveryBar, ReportKpis } from "@/features/reports/components/campaign-report-view";
 
@@ -37,7 +38,7 @@ function Ring({ value, label }: { value: number; label: string }) {
 export default async function LiveReportPage({ params, searchParams }: PageProps<"/live/[token]">) {
   const [{ token }, sp] = await Promise.all([params, searchParams]);
   const page = parsePage(sp.page);
-  const [{ t }, brand] = await Promise.all([getT(), getBrand()]);
+  const [{ t }, brand, cards] = await Promise.all([getT(), getBrand(), reportCards()]);
   let r;
   try {
     r = await liveReport(token, page);
@@ -116,7 +117,7 @@ export default async function LiveReportPage({ params, searchParams }: PageProps
       </header>
 
       <main id="main" className="relative mx-auto -mt-16 max-w-6xl px-4 pb-12 sm:px-8">
-        <ReportKpis s={s} />
+        <ReportKpis s={s} cards={cards} />
 
         <Card className="mt-6">
           <CardHeader>
@@ -131,7 +132,7 @@ export default async function LiveReportPage({ params, searchParams }: PageProps
         <Card className="mt-6 overflow-hidden">
           <CardHeader>
             <CardTitle>Messages</CardTitle>
-            <CardDescription>{formatNumber(r.total)} recipients · newest first · numbers partly hidden for privacy</CardDescription>
+            <CardDescription>{formatNumber(r.total)} recipients · newest first · open a row to see its message</CardDescription>
           </CardHeader>
           {r.rows.length === 0 ? (
             <CardContent>
@@ -139,7 +140,7 @@ export default async function LiveReportPage({ params, searchParams }: PageProps
             </CardContent>
           ) : (
             <>
-              <CampaignReportTable report={r} statusLabel={statusLabel} masked />
+              <CampaignReportTable report={r} showCost={cards.cost} statusLabel={statusLabel} />
               <Pagination page={page} pageSize={r.pageSize} total={r.total} searchParams={sp} basePath={`/live/${token}`} />
             </>
           )}

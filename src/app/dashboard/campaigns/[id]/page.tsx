@@ -19,6 +19,8 @@ import { getT } from "@/i18n/server";
 import { getCampaignDetail, listCampaignMessages } from "@/features/campaigns/service";
 import { CampaignControls } from "@/features/campaigns/components/campaign-controls";
 import { BatchProgress } from "@/features/campaigns/components/batch-progress";
+import { reportCards } from "@/features/reports/cards";
+import { laravelPage } from "@/lib/laravel-api";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Campaign" };
@@ -50,7 +52,7 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const { ctx, allowed } = await tenantWithPermission("campaigns:read");
   if (!allowed) return <PermissionDenied permission="campaigns:read" />;
-  const { t } = await getT();
+  const [{ t }, cards] = await Promise.all([getT(), laravelPage(() => reportCards())]);
   let detail;
   try {
     detail = await getCampaignDetail(ctx, id);
@@ -125,22 +127,24 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
         </Alert>
       )}
 
-      <section aria-label="Campaign statistics" className="grid grid-cols-2 gap-4 lg:grid-cols-4 xl:grid-cols-6">
-        <StatsCard label="Recipients" value={formatNumber(c.recipientCount)} icon={Users} hint={c.skippedCount ? `${formatNumber(c.skippedCount)} skipped` : "All eligible"} />
-        <StatsCard label="Accepted" value={formatNumber(c.submittedCount)} icon={Send} hint="Accepted by provider (not yet delivered)" />
-        <StatsCard label="Delivered" value={formatNumber(stats.delivered)} icon={CheckCheck} tone="success" hint={finals ? formatPercent(stats.delivered / finals) : "-"} />
-        <StatsCard label="Failed" value={formatNumber(stats.failed)} icon={CircleAlert} tone="danger" hint="Refunded per policy" />
-        <StatsCard label="Pending" value={formatNumber(pending)} icon={Clock} tone="primary" hint={stats.queued ? `${formatNumber(stats.queued)} in queue` : "Awaiting reports"} />
-        <StatsCard
-          label="Cost"
-          value={formatBDT(notCharged ? c.estimatedCost.toString() : c.actualCost.toString())}
-          icon={Coins}
-          tone="warning"
-          hint={Number(c.refundedAmount) > 0 ? `${formatBDT(c.refundedAmount.toString())} refunded` : notCharged ? "Estimate" : "Charged"}
-        />
+      <section aria-label="Campaign statistics" className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none">
+        {cards.recipients && <StatsCard label="Recipients" value={formatNumber(c.recipientCount)} icon={Users} hint={c.skippedCount ? `${formatNumber(c.skippedCount)} skipped` : "All eligible"} />}
+        {cards.accepted && <StatsCard label="Accepted" value={formatNumber(c.submittedCount)} icon={Send} hint="Accepted by provider (not yet delivered)" />}
+        {cards.delivered && <StatsCard label="Delivered" value={formatNumber(stats.delivered)} icon={CheckCheck} tone="success" hint={finals ? formatPercent(stats.delivered / finals) : "-"} />}
+        {cards.failed && <StatsCard label="Failed" value={formatNumber(stats.failed)} icon={CircleAlert} tone="danger" hint="Refunded per policy" />}
+        {cards.pending && <StatsCard label="Pending" value={formatNumber(pending)} icon={Clock} tone="primary" hint={stats.queued ? `${formatNumber(stats.queued)} in queue` : "Awaiting reports"} />}
+        {cards.cost && (
+          <StatsCard
+            label="Cost"
+            value={formatBDT(notCharged ? c.estimatedCost.toString() : c.actualCost.toString())}
+            icon={Coins}
+            tone="warning"
+            hint={Number(c.refundedAmount) > 0 ? `${formatBDT(c.refundedAmount.toString())} refunded` : notCharged ? "Estimate" : "Charged"}
+          />
+        )}
       </section>
 
-      {progress && progress.total > 0 && <BatchProgress progress={progress} status={c.status} />}
+      {progress && progress.total > 0 && <BatchProgress progress={progress} status={c.status} cards={cards} />}
 
       {stats.total > 0 && !progress && (
         <Card className="mt-6">
@@ -299,7 +303,7 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
               <caption className="sr-only">Recipient delivery status</caption>
               <thead className="bg-surface/70">
                 <tr>
-                  {["Recipient", "Status", "Operator", "Segments", "Cost", "Last update", "Error"].map((h) => (
+                  {["Recipient", "Status", "Operator", "Segments", ...(cards.cost ? ["Cost"] : []), "Last update", "Error"].map((h) => (
                     <th key={h} scope="col" className="h-10 whitespace-nowrap border-y border-border px-4 text-left text-xs font-medium text-muted-foreground">
                       {h}
                     </th>
@@ -315,10 +319,12 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
                     </td>
                     <td className="px-4 py-2.5 text-muted-foreground">{m.operator ?? "-"}</td>
                     <td className="px-4 py-2.5 tabular">{m.segments}</td>
-                    <td className="whitespace-nowrap px-4 py-2.5 tabular">
-                      {formatBDT(m.cost.toString())}
-                      {m.refundedAt && <span className="ml-1 text-xs text-success">refunded</span>}
-                    </td>
+                    {cards.cost && (
+                      <td className="whitespace-nowrap px-4 py-2.5 tabular">
+                        {formatBDT(m.cost.toString())}
+                        {m.refundedAt && <span className="ml-1 text-xs text-success">refunded</span>}
+                      </td>
+                    )}
                     <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">{formatDateTime(m.deliveredAt ?? m.failedAt ?? m.submittedAt ?? c.startedAt ?? c.createdAt)}</td>
                     <td className="max-w-64 truncate px-4 py-2.5 text-muted-foreground" title={m.errorMessage ?? undefined}>
                       {m.errorMessage ?? "-"}

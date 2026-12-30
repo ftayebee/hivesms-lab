@@ -8,7 +8,10 @@ import { AdminForm } from "@/components/admin/admin-ui";
 import { requirePlatform } from "@/lib/auth/session";
 import { siteConfig } from "@/config/site";
 import { settingsPage } from "@/features/admin/page-data";
-import { laravelPage } from "@/lib/laravel-api";
+import { ReportCardsForm } from "@/features/admin-ops/components";
+import { REPORT_CARDS, reportCards } from "@/features/reports/cards";
+import { laravelData, laravelPage } from "@/lib/laravel-api";
+import { laravelEnabled } from "@/lib/laravel/flags";
 import { saveSiteContentAction, savePaymentSettingsAction, saveSmsPolicyAction, saveSmsProviderAction } from "@/features/admin/actions";
 
 export const metadata = { title: "Settings" };
@@ -35,7 +38,9 @@ function Check({ name, label, checked }: { name: string; label: string; checked:
 
 export default async function AdminSettingsPage() {
   await requirePlatform("admin:settings:manage");
-  const { provider, secrets, policy, payments, site } = await laravelPage(() => settingsPage());
+  const [{ provider, secrets, policy, payments, site }, cards, reports] = await laravelPage(() =>
+    Promise.all([settingsPage(), reportCards(), laravelEnabled("admin") ? laravelData<{ acceptedAsDelivered: boolean }>("admin/settings/report-display") : { acceptedAsDelivered: false }]),
+  );
   const base = process.env.APP_URL ?? "http://localhost:3000";
   return (
     <>
@@ -51,7 +56,7 @@ export default async function AdminSettingsPage() {
           <CardContent className="space-y-4">
             {provider.provider === "mock" && <Alert tone="warning">The mock provider is active: no real SMS is sent. Connect a licensed provider before going live.</Alert>}
             {provider.provider === "http" && <Alert tone="info">The generic HTTP adapter must be reviewed against your provider&apos;s API documentation before production use (see docs/05-integrations.md).</Alert>}
-            {provider.provider === "automas" && <Alert tone="info">Automas uses a fixed endpoint and only needs the API key, so the other fields below are ignored. It offers no delivery reports: messages stay at &quot;Sent&quot; once Automas accepts them and never show as delivered.</Alert>}
+            {provider.provider === "automas" && <Alert tone="info">Automas uses a fixed endpoint and only needs the API key, so the other fields below are ignored. Messages show as delivered only after the two delivery report URLs below are entered in the Automas panel.</Alert>}
             <AdminForm action={saveSmsProviderAction} submitLabel="Save provider" className="grid gap-4 sm:grid-cols-2">
               <Field label="Provider">
                 <NativeSelect name="provider" defaultValue={provider.provider}>
@@ -190,6 +195,18 @@ export default async function AdminSettingsPage() {
                 <Check name="clearSslPassword" label="Clear stored SSLCommerz password" checked={false} />
               </div>
             </AdminForm>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Report cards</CardTitle>
+            <CardDescription>
+              What customers see on campaign pages, in reports and on shared report links. Turning Cost off also removes the cost column from tables and CSV exports; the wallet still shows every charge.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ReportCardsForm options={REPORT_CARDS} value={cards} acceptedAsDelivered={reports.acceptedAsDelivered} />
           </CardContent>
         </Card>
 

@@ -4,6 +4,8 @@ import { StatusBadge } from "@/components/ui/badge";
 import { formatBDT, formatDateTime, formatNumber, formatPercent } from "@/lib/format";
 import { formatBdPhone } from "@/lib/phone";
 import { cn } from "@/lib/utils";
+import { ExpandableRow } from "./expandable-row";
+import type { ReportCards } from "../cards";
 import type { CampaignReport, CampaignReportRow, ReportCounters } from "../laravel";
 
 /** Shared by the dashboard's detailed campaign report and the public live report. */
@@ -20,18 +22,19 @@ const KPI_TONES = {
   warning: "bg-warning-soft text-warning",
 } as const;
 
-export function ReportKpis({ s, className }: { s: ReportCounters; className?: string }) {
+export function ReportKpis({ s, cards, className }: { s: ReportCounters; cards: ReportCards; className?: string }) {
   const settled = s.delivered + s.failed;
   const items = [
-    { label: "Recipients", value: formatNumber(s.recipients), hint: `${formatNumber(s.segments)} segments`, icon: Users, tone: "primary" as const },
-    { label: "Delivered", value: formatNumber(s.delivered), hint: settled ? `${formatPercent(s.delivered / settled)} of settled` : "Waiting for reports", icon: CheckCheck, tone: "success" as const },
-    { label: "Failed", value: formatNumber(s.failed), hint: s.cancelled ? `${formatNumber(s.cancelled)} cancelled` : "Refunded per policy", icon: CircleAlert, tone: "danger" as const },
-    { label: "Pending", value: formatNumber(s.pending), hint: "Awaiting delivery reports", icon: Clock, tone: "warning" as const },
-    { label: "Segments", value: formatNumber(s.segments), hint: s.recipients ? `${(s.segments / s.recipients).toFixed(2)} per message` : "-", icon: Layers, tone: "neutral" as const },
-    { label: "Total cost", value: formatBDT(s.cost), hint: "Net of refunds", icon: Coins, tone: "primary" as const },
-  ];
+    { key: "recipients" as const, label: "Recipients", value: formatNumber(s.recipients), hint: `${formatNumber(s.segments)} segments`, icon: Users, tone: "primary" as const },
+    { key: "delivered" as const, label: "Delivered", value: formatNumber(s.delivered), hint: settled ? `${formatPercent(s.delivered / settled)} of settled` : "Waiting for reports", icon: CheckCheck, tone: "success" as const },
+    { key: "failed" as const, label: "Failed", value: formatNumber(s.failed), hint: s.cancelled ? `${formatNumber(s.cancelled)} cancelled` : "Refunded per policy", icon: CircleAlert, tone: "danger" as const },
+    { key: "pending" as const, label: "Pending", value: formatNumber(s.pending), hint: "Awaiting delivery reports", icon: Clock, tone: "warning" as const },
+    { key: "segments" as const, label: "Segments", value: formatNumber(s.segments), hint: s.recipients ? `${(s.segments / s.recipients).toFixed(2)} per message` : "-", icon: Layers, tone: "neutral" as const },
+    { key: "cost" as const, label: "Total cost", value: formatBDT(s.cost ?? 0), hint: "Net of refunds", icon: Coins, tone: "primary" as const },
+  ].filter((k) => cards[k.key]);
+  if (items.length === 0) return null;
   return (
-    <section aria-label="Summary" className={cn("grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6", className)}>
+    <section aria-label="Summary" className={cn("grid grid-cols-2 gap-3 md:grid-cols-3 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none", className)}>
       {items.map((k) => (
         <div key={k.label} className="rounded-xl border border-border bg-card p-4 shadow-xs">
           <div className="flex items-center justify-between gap-2">
@@ -79,14 +82,15 @@ export function DeliveryBar({ s }: { s: ReportCounters }) {
 
 const HEADERS = ["Time", "Recipient", "Message format", "Sender ID", "Segments", "Cost", "Status"];
 
-export function CampaignReportTable({ report, statusLabel, linkMessages = false, masked = false }: { report: CampaignReport; statusLabel: (s: string) => string; linkMessages?: boolean; masked?: boolean }) {
+export function CampaignReportTable({ report, showCost, statusLabel, linkMessages = false }: { report: CampaignReport; showCost: boolean; statusLabel: (s: string) => string; linkMessages?: boolean }) {
+  const headers = HEADERS.filter((h) => showCost || h !== "Cost");
   return (
     <div className="relative overflow-x-auto">
       <table className="w-full text-sm">
         <caption className="sr-only">Messages of this campaign</caption>
         <thead className="bg-surface/70">
           <tr>
-            {HEADERS.map((h) => (
+            {headers.map((h) => (
               <th key={h} scope="col" className={cn("h-10 whitespace-nowrap border-y border-border px-4 text-xs font-medium text-muted-foreground", h === "Segments" || h === "Cost" ? "text-right" : "text-left")}>
                 {h}
               </th>
@@ -96,10 +100,10 @@ export function CampaignReportTable({ report, statusLabel, linkMessages = false,
         <tbody className="divide-y divide-border">
           {report.rows.map((m) => {
             const f = formatLabel(m);
-            const phone = masked ? m.to : formatBdPhone(m.to);
-            return (
-              <tr key={m.id} className="hover:bg-surface/60">
-                <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground tabular">{formatDateTime(new Date(m.time))}</td>
+            const phone = formatBdPhone(m.to);
+            const time = formatDateTime(new Date(m.time));
+            const cells = (
+              <>
                 <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[13px]">
                   {linkMessages ? (
                     <Link href={`/dashboard/reports/messages/${m.id}`} className="hover:text-primary hover:underline">
@@ -115,13 +119,28 @@ export function CampaignReportTable({ report, statusLabel, linkMessages = false,
                 </td>
                 <td className="whitespace-nowrap px-4 py-2.5 font-mono text-xs">{m.senderValue}</td>
                 <td className="px-4 py-2.5 text-right tabular">{m.segments}</td>
-                <td className="whitespace-nowrap px-4 py-2.5 text-right tabular">
-                  {formatBDT(m.cost)}
-                  {m.refunded && <span className="ml-1 text-xs text-muted-foreground">(refunded)</span>}
-                </td>
+                {showCost && (
+                  <td className="whitespace-nowrap px-4 py-2.5 text-right tabular">
+                    {formatBDT(m.cost ?? 0)}
+                    {m.refunded && <span className="ml-1 text-xs text-muted-foreground">(refunded)</span>}
+                  </td>
+                )}
                 <td className="px-4 py-2.5" title={m.error ?? undefined}>
                   <StatusBadge status={m.status} label={statusLabel(m.status)} />
                 </td>
+              </>
+            );
+            if (m.message !== undefined) {
+              return (
+                <ExpandableRow key={m.id} first={time} message={m.message} recipient={phone} colSpan={headers.length}>
+                  {cells}
+                </ExpandableRow>
+              );
+            }
+            return (
+              <tr key={m.id} className="hover:bg-surface/60">
+                <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground tabular">{time}</td>
+                {cells}
               </tr>
             );
           })}

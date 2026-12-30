@@ -8,7 +8,7 @@ import { Input, NativeSelect } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/toaster";
 import { AdminActionButton } from "@/components/admin/admin-ui";
-import { addCatalogAction, assignCatalogAction, saveProcessingAction, setCatalogActiveAction, syncCatalogAction, resolveMessageAction } from "./actions";
+import { addCatalogAction, assignCatalogAction, saveProcessingAction, saveReportCardsAction, setCatalogActiveAction, syncCatalogAction, resolveMessageAction } from "./actions";
 
 function useRun() {
   const router = useRouter();
@@ -228,6 +228,44 @@ export function ProcessingForm({ value }: { value: ProcessingSettings }) {
       </section>
       <Button type="submit" loading={pending}>
         Save settings
+      </Button>
+    </form>
+  );
+}
+
+// ─── Report cards ───
+
+/** What customers see on campaign pages, in reports, on shared report links and in exports. */
+export function ReportCardsForm({ options, value, acceptedAsDelivered }: { options: ReadonlyArray<readonly [string, string]>; value: Record<string, boolean>; acceptedAsDelivered: boolean }) {
+  const { pending, run } = useRun();
+  const [cards, setCards] = useState(value);
+  const [assume, setAssume] = useState(acceptedAsDelivered);
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => saveReportCardsAction(cards, assume));
+      }}
+    >
+      <div className="flex flex-wrap gap-x-6 gap-y-3">
+        {options.map(([k, label]) => (
+          <label key={k} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={!!cards[k]} onChange={(e) => setCards({ ...cards, [k]: e.target.checked })} className="size-4 accent-[var(--primary)]" /> {label}
+          </label>
+        ))}
+      </div>
+      <label className="flex items-start gap-2 border-t border-border pt-4 text-sm">
+        <input type="checkbox" checked={assume} onChange={(e) => setAssume(e.target.checked)} className="mt-0.5 size-4 accent-[var(--primary)]" />
+        <span>
+          Count accepted messages as delivered
+          <span className="mt-0.5 block text-xs text-muted-foreground">
+            For providers without delivery reports. Delivered rises with each batch as the provider accepts messages, without proof that the phone received them. A failure report still corrects the count. Turn this off once delivery reports arrive.
+          </span>
+        </span>
+      </label>
+      <Button type="submit" loading={pending}>
+        Save report cards
       </Button>
     </form>
   );

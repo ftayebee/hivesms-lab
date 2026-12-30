@@ -7,6 +7,7 @@ use App\Models\Message;
 use App\Models\MessageEvent;
 use App\Models\Organization;
 use App\Models\WalletTransaction;
+use App\Services\Messaging\DeliveryService;
 use App\Services\Messaging\DispatcherService;
 use App\Services\Platform\SettingsService;
 use App\Services\Sms\DeliveryStatus;
@@ -100,6 +101,32 @@ class CampaignBatchTest extends TestCase
         $this->getJson("/api/v1/app/campaigns/{$c->id}/progress", $t['headers'])->assertOk()
             ->assertJsonPath('data.progress.total', 25)->assertJsonPath('data.progress.accepted', 25)->assertJsonPath('data.progress.pending', 0)
             ->assertJsonPath('data.progress.currentBatch', 3)->assertJsonPath('data.progress.totalBatches', 3)->assertJsonPath('data.progress.percent', 100);
+    }
+
+    public function test_the_delivered_count_rises_batch_by_batch_as_reports_arrive(): void
+    {
+        $t = $this->tenant('100');
+        $this->countingProvider();
+        $c = $this->launch($t, 25, 10);
+        foreach ([1 => 10, 2 => 20, 3 => 25] as $batch => $delivered) {
+            app(DispatcherService::class)->processCampaignBatches(1);
+            foreach (Message::query()->where('campaignId', $c->id)->where('batchNumber', $batch)->pluck('id') as $id) {
+                app(DeliveryService::class)->apply(['messageId' => $id, 'status' => 'DELIVERED', 'source' => 'PROVIDER_WEBHOOK', 'dedupeKey' => "dlr:{$id}"]);
+            }
+            $this->assertSame($delivered, $c->refresh()->deliveredCount);
+            $this->getJson("/api/v1/app/campaigns/{$c->id}/progress", $t['headers'])->assertOk()->assertJsonPath('data.progress.delivered', $delivered);
+        }
+    }
+
+    public function test_a_retry_never_shows_more_batches_than_the_total(): void
+    {
+        $t = $this->tenant('100');
+        $this->countingProvider();
+        $c = $this->launch($t, 5, 10);
+        app(DispatcherService::class)->processCampaignBatches(1);
+        $c->refresh()->forceFill(['currentBatch' => 2])->save(); // one message was retried in a second batch
+        $this->getJson("/api/v1/app/campaigns/{$c->id}/progress", $t['headers'])->assertOk()
+            ->assertJsonPath('data.progress.currentBatch', 2)->assertJsonPath('data.progress.totalBatches', 2);
     }
 
     public function test_batch_size_100(): void

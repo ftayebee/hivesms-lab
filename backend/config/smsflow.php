@@ -90,6 +90,14 @@ return [
         'maxCampaignRecipients' => 200000,
     ],
 
+    // Defaults of the admin-editable "reports.display" setting: the cards (and matching columns)
+    // customers see in campaign pages, reports, shared report links and exports.
+    'report_cards' => ['recipients' => true, 'accepted' => true, 'delivered' => true, 'failed' => true, 'pending' => true, 'segments' => true, 'cost' => false],
+
+    // Admin-editable ("reports.acceptedAsDelivered"): count a message as delivered once a provider without
+    // delivery reports accepts it. An assumption, not a confirmation: a later failure report still wins.
+    'accepted_as_delivered' => false,
+
     // Defaults of the admin-editable "campaign.processing" setting (docs/21). Hard limits below are
     // not editable at runtime: admin values are clamped to them, customers only pick from
     // allowedBatchSizes.

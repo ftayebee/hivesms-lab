@@ -1,6 +1,7 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/misc";
 import { formatDateTime, formatNumber } from "@/lib/format";
+import type { ReportCards } from "@/features/reports/cards";
 import type { CampaignProgress } from "../laravel";
 
 function duration(seconds: number) {
@@ -13,17 +14,18 @@ function duration(seconds: number) {
  * Batch progress of a campaign, from Laravel's local records (never from the provider).
  * "Accepted" means the provider took the message; "Delivered" needs a delivery report.
  */
-export function BatchProgress({ progress: p, status }: { progress: CampaignProgress; status: string }) {
-  const items: Array<[string, number, string?]> = [
-    ["Total recipients", p.total],
+export function BatchProgress({ progress: p, status, cards }: { progress: CampaignProgress; status: string; cards: ReportCards }) {
+  const all: Array<[string, number, string?, boolean?]> = [
+    ["Total recipients", p.total, undefined, cards.recipients],
     ["Processed", p.processed],
-    ["Accepted by provider", p.accepted],
-    ["Delivered", p.delivered, "Needs a delivery report from the provider"],
-    ["Failed", p.failed],
+    ["Accepted by provider", p.accepted, undefined, cards.accepted],
+    ["Delivered", p.delivered, "Needs a delivery report from the provider", cards.delivered],
+    ["Failed", p.failed, undefined, cards.failed],
     ["Unconfirmed", p.unknown, "The provider did not confirm; not resent, under review"],
-    ["Pending", p.pending],
+    ["Pending", p.pending, undefined, cards.pending],
     ["Processing now", p.processing],
   ];
+  const items = all.filter(([, , , shown]) => shown !== false);
   return (
     <Card className="mt-6">
       <CardHeader>

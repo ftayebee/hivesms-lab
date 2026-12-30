@@ -74,6 +74,7 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::get('pricing', [PublicController::class, 'pricing'])->name('pricing');
         Route::get('site-content', [PublicController::class, 'siteContent'])->name('site');
         Route::get('policies', [PublicController::class, 'policies'])->name('policies');
+        Route::get('report-display', [CampaignReportController::class, 'display'])->name('report-display');
         Route::post('contact', [PublicController::class, 'contact'])->name('contact');
         Route::post('abuse-reports', [PublicController::class, 'abuse'])->name('abuse');
         // White-label brand by host (docs/26): every page on a reseller domain asks; answers null when off.
@@ -509,6 +510,8 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::middleware('platform:admin:settings:manage')->group(function (): void {
             Route::get('settings/campaign-processing', [AdminOperationsController::class, 'processingSettings'])->name('settings.processing.show');
             Route::put('settings/campaign-processing', [AdminOperationsController::class, 'updateProcessingSettings'])->name('settings.processing.update');
+            Route::get('settings/report-display', [AdminOperationsController::class, 'reportDisplay'])->name('settings.reports.show');
+            Route::put('settings/report-display', [AdminOperationsController::class, 'updateReportDisplay'])->name('settings.reports.update');
             Route::get('settings', [AdminSettingsController::class, 'settings'])->name('settings.show');
             Route::put('settings/{section}', [AdminSettingsController::class, 'updateSettings'])->where('section', 'sms-policy|sms-provider|payments|site-content')->name('settings.update');
         });

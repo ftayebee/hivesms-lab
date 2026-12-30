@@ -264,6 +264,7 @@ class DispatcherService
         $respTs = now()->format('Y-m-d H:i:s.v');
 
         $submitted = $failed = $retried = $unknown = 0;
+        $assumeDelivered = ! $provider->hasDeliveryReports() && $this->settings->acceptedAsDelivered();
         foreach ($messages as $i => $m) {
             $r = $results[$i] ?? SendSmsResult::unconfirmed('NO_RESULT', 'The SMS provider adapter returned no result for this message.');
             $summary = ProviderResponseRedactor::summarize($r->raw);
@@ -281,6 +282,13 @@ class DispatcherService
                         'payload' => $summary, 'fields' => $fields,
                     ]);
                     $submitted++;
+                    // Only with the provider's own id: adapters fall back to our message id when the reply has none.
+                    if ($assumeDelivered && $r->providerMessageId && $r->providerMessageId !== $m->id) {
+                        $this->delivery->apply([
+                            'messageId' => $m->id, 'status' => 'DELIVERED', 'source' => 'SYSTEM', 'dedupeKey' => DeliveryService::assumedKey($m->id),
+                            'description' => 'Counted as delivered on acceptance; not confirmed by a delivery report',
+                        ]);
+                    }
                 } elseif ($r->unconfirmed) {
                     // Possibly accepted by the provider: never resend (duplicate risk), never auto-refund.
                     $this->delivery->apply([
