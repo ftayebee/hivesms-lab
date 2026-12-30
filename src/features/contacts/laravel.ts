@@ -108,7 +108,7 @@ export async function importContacts(file: File, opts: { groupId?: string | null
     await new Promise((r) => setTimeout(r, 1_500));
     answer = await laravelData<ImportAnswer>(`app/contacts/imports/${encodeURIComponent(answer.importId)}`);
   }
-  if (answer.status === "failed") throw new AppError("VALIDATION_ERROR", "The import could not be completed. Check the file and try again.", { field: "file" });
+  if (answer.status === "failed") throw new AppError("VALIDATION_ERROR", answer.error ?? "The import could not be completed. Check the file and try again.", { field: "file" });
   return { result: answer.status === "completed" ? (answer.result ?? null) : null, pending: answer.status !== "completed" };
 }
 

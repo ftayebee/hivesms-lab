@@ -109,7 +109,7 @@ class CampaignController extends ApiController
     {
         ['campaign' => $c, 'launchNow' => $launchNow] = $this->campaigns->submit($this->tenant($request), $input);
         if ($launchNow) {
-            LaunchCampaignJob::dispatch($c->id);
+            LaunchCampaignJob::start($c);
         }
         $message = $c->status->value === 'PENDING_REVIEW'
             ? "Held for a safety check. We'll notify you as soon as it is cleared."
@@ -151,7 +151,7 @@ class CampaignController extends ApiController
     public function retry(Request $request, string $id): JsonResponse
     {
         $c = $this->campaigns->retry($this->tenant($request), $id);
-        LaunchCampaignJob::dispatch($c->id);
+        LaunchCampaignJob::start($c);
 
         return $this->resource($request, CampaignResource::class, $c, 202, ['message' => 'Sending started.']);
     }
@@ -206,6 +206,7 @@ class CampaignController extends ApiController
         return $this->ok([
             'segmentation' => $policy['segmentation'],
             'batching' => ['default' => $settings->campaignProcessing()['defaultBatchSize'], 'allowed' => $settings->campaignProcessing()['allowedBatchSizes']],
+            'maxDynamicRows' => $settings->campaignProcessing()['maxDynamicRows'],
             'promotionalQuietHours' => $policy['promotionalQuietHours'],
             'promotionalOptOutText' => $policy['promotionalOptOutText'],
             'rates' => [

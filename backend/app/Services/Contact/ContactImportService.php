@@ -22,7 +22,10 @@ use Throwable;
  * validated and normalised; rows with the same number update the existing contact (fields present
  * in the file win); opted-out rows are added to the suppression list.
  *
- * Small files are imported in the request. Larger files are stored under a random name in the
+ * The file is streamed, so memory use does not grow with its size (only the numbers already seen are
+ * kept, to skip duplicates).
+ *
+ * Small files are imported in the request. Larger files are checked, then stored under a random name in the
  * private disk and processed by ProcessContactImportJob; progress is kept in the cache (the schema
  * has no import table) under an id that is only readable by the same organization.
  */
@@ -36,6 +39,12 @@ class ContactImportService
     private const STANDARD = ['phone', 'name', 'email', 'company', 'tags', 'consent'];
 
     private const STATUS_TTL = 86400;
+
+    /** Rows held in memory and written per transaction. */
+    private const BATCH = 2000;
+
+    /** Invalid rows listed in the result; all of them are counted. */
+    private const MAX_INVALID_LISTED = 200;
 
     public function __construct(private readonly ContactService $contacts, private readonly AuditLogger $audit) {}
 
@@ -61,6 +70,9 @@ class ContactImportService
 
             return ['importId' => $importId, 'status' => 'completed', 'result' => $result];
         }
+
+        // Report an unusable file now, while the customer is still looking at the dialog.
+        $this->countRows($path);
 
         // Never trust the client file name: stored under a random name, outside the web root.
         $stored = 'imports/'.$ctx->organizationId.'/'.$importId.'.csv';
@@ -93,33 +105,37 @@ class ContactImportService
 
     /**
      * @param  array{groupId: ?string, defaultConsent: string, consentSource: ?string}  $opts
-     * @return array{total: int, created: int, updated: int, invalid: list<array{row: int, value: string, reason: string}>, duplicates: int, suppressed: int}
+     * @return array{total: int, created: int, updated: int, invalid: list<array{row: int, value: string, reason: string}>, invalidCount: int, duplicates: int, suppressed: int}
      */
     public function import(TenantContext $ctx, string $path, array $opts): array
     {
         $ctx->requirePermission('contacts:write');
-        $maxRows = (int) config('smsflow.uploads.csv_max_rows');
-        $result = ['total' => 0, 'created' => 0, 'updated' => 0, 'invalid' => [], 'duplicates' => 0, 'suppressed' => 0];
-        $byPhone = [];
+        $total = $this->countRows($path);
+        $result = ['total' => $total, 'created' => 0, 'updated' => 0, 'invalid' => [], 'invalidCount' => 0, 'duplicates' => 0, 'suppressed' => 0];
+        $seen = [];
+        $batch = [];
         $now = now();
-        $headers = [];
 
-        $read = Csv::each($path, function (array $raw, int $line) use (&$byPhone, &$result, $opts, $now, $ctx) {
+        Csv::each($path, function (array $raw, int $line) use (&$seen, &$batch, &$result, $opts, $now, $ctx) {
             $row = [];
             foreach ($raw as $k => $v) {
                 $row[self::HEADER_ALIASES[$k] ?? $k] = Csv::unescapeCell((string) $v);
             }
             $phone = Phone::normalize($row['phone'] ?? null);
             if ($phone === null) {
-                $result['invalid'][] = ['row' => $line, 'value' => mb_substr($row['phone'] ?? '', 0, 30), 'reason' => 'Not a valid Bangladesh mobile number'];
+                $result['invalidCount']++;
+                if (count($result['invalid']) < self::MAX_INVALID_LISTED) {
+                    $result['invalid'][] = ['row' => $line, 'value' => mb_substr($row['phone'] ?? '', 0, 30), 'reason' => 'Not a valid Bangladesh mobile number'];
+                }
 
                 return;
             }
-            if (isset($byPhone[$phone])) {
+            if (isset($seen[$phone])) {
                 $result['duplicates']++;
 
                 return;
             }
+            $seen[$phone] = true;
             $email = mb_strtolower(trim($row['email'] ?? '')) ?: null;
             $consentRaw = str_replace([' ', '-'], '_', strtoupper(trim($row['consent'] ?? '')));
             $consent = in_array($consentRaw, ['OPTED_IN', 'UNKNOWN', 'OPTED_OUT'], true) ? $consentRaw : $opts['defaultConsent'];
@@ -133,7 +149,7 @@ class ContactImportService
                 fn ($t) => preg_replace('/\s+/', '-', mb_strtolower(trim($t))),
                 preg_split('/[,;|]/', $row['tags'] ?? '') ?: [],
             ), fn ($t) => $t !== ''), 0, 20)));
-            $byPhone[$phone] = [
+            $batch[] = [
                 'organizationId' => $ctx->organizationId,
                 'phone' => $phone,
                 'name' => mb_substr(trim($row['name'] ?? ''), 0, 120) ?: null,
@@ -145,75 +161,83 @@ class ContactImportService
                 'consentSource' => $opts['consentSource'] ?: 'CSV import',
                 'consentAt' => $consent !== 'UNKNOWN' ? $now : null,
             ];
-        }, $maxRows, $headers);
-
-        $headers = array_map(fn ($h) => self::HEADER_ALIASES[$h] ?? $h, $headers);
-        if (! in_array('phone', $headers, true)) {
-            throw new AppException(ErrorCode::VALIDATION_ERROR, 'The file needs a column named phone (or mobile / number).', ['field' => 'file']);
-        }
-        if ($read === 0) {
-            throw new AppException(ErrorCode::VALIDATION_ERROR, 'The file has no data rows.', ['field' => 'file']);
-        }
-        if ($read > $maxRows) {
-            throw new AppException(ErrorCode::VALIDATION_ERROR, 'Import at most '.number_format($maxRows).' rows per file.', ['field' => 'file']);
-        }
-        $result['total'] = $read;
-
-        foreach (array_chunk(array_values($byPhone), 2000) as $chunk) {
-            DB::transaction(function () use ($chunk, $ctx, $opts, &$result) {
-                $phones = array_column($chunk, 'phone');
-                $existing = Contact::withTrashed()->where('organizationId', $ctx->organizationId)->whereIn('phone', $phones)->pluck('id', 'phone');
-                $ts = now()->format('Y-m-d H:i:s.v');
-                $toCreate = [];
-                foreach ($chunk as $r) {
-                    if (isset($existing[$r['phone']])) {
-                        $update = ['deletedAt' => null, 'consentStatus' => $r['consentStatus'], 'consentAt' => $r['consentAt']?->format('Y-m-d H:i:s.v'), 'consentSource' => $r['consentSource']];
-                        foreach (['name', 'email', 'company'] as $k) {
-                            if ($r[$k]) {
-                                $update[$k] = $r[$k];
-                            }
-                        }
-                        if ($r['tags']) {
-                            $update['tags'] = json_encode($r['tags'], JSON_UNESCAPED_UNICODE);
-                        }
-                        if ($r['customFields']) {
-                            $update['customFields'] = json_encode($r['customFields'], JSON_UNESCAPED_UNICODE);
-                        }
-                        Contact::withTrashed()->whereKey($existing[$r['phone']])->update($update);
-                    } else {
-                        $toCreate[] = [
-                            'id' => (string) Str::uuid(), 'organizationId' => $r['organizationId'], 'phone' => $r['phone'], 'name' => $r['name'],
-                            'email' => $r['email'], 'company' => $r['company'], 'tags' => json_encode($r['tags'], JSON_UNESCAPED_UNICODE),
-                            'customFields' => json_encode((object) $r['customFields'], JSON_UNESCAPED_UNICODE), 'consentStatus' => $r['consentStatus'],
-                            'consentSource' => $r['consentSource'], 'consentAt' => $r['consentAt']?->format('Y-m-d H:i:s.v'), 'createdAt' => $ts, 'updatedAt' => $ts,
-                        ];
-                    }
-                }
-                if ($toCreate) {
-                    DB::table('contacts')->insertOrIgnore($toCreate);
-                }
-                $result['created'] += count($toCreate);
-                $result['updated'] += count($chunk) - count($toCreate);
-                if ($opts['groupId']) {
-                    $ids = Contact::query()->where('organizationId', $ctx->organizationId)->whereIn('phone', $phones)->pluck('id');
-                    DB::table('contact_group_members')->insertOrIgnore($ids->map(fn ($id) => ['groupId' => $opts['groupId'], 'contactId' => $id, 'addedAt' => $ts])->all());
-                }
-                $optedOut = array_filter($chunk, fn ($r) => $r['consentStatus'] === 'OPTED_OUT');
-                if ($optedOut) {
-                    $result['suppressed'] += DB::table('suppression_entries')->insertOrIgnore(array_values(array_map(fn ($r) => [
-                        'id' => (string) Str::uuid(), 'organizationId' => $ctx->organizationId, 'phone' => $r['phone'], 'reason' => 'OPT_OUT', 'source' => 'CSV import', 'createdAt' => $ts,
-                    ], $optedOut)));
-                }
-            });
+            if (count($batch) >= self::BATCH) {
+                $this->saveBatch($ctx, $batch, $opts, $result);
+                $batch = [];
+            }
+        }, $total);
+        if ($batch) {
+            $this->saveBatch($ctx, $batch, $opts, $result);
         }
 
         $this->audit->log('contact.import', $ctx->actor(), $ctx->organizationId, metadata: [
             'total' => $result['total'], 'created' => $result['created'], 'updated' => $result['updated'],
-            'invalid' => count($result['invalid']), 'duplicates' => $result['duplicates'],
+            'invalid' => $result['invalidCount'], 'duplicates' => $result['duplicates'],
         ]);
-        $result['invalid'] = array_slice($result['invalid'], 0, 200);
 
         return $result;
+    }
+
+    /** Checks the header and the row limit without importing anything, and returns the number of data rows. */
+    private function countRows(string $path): int
+    {
+        $maxRows = (int) config('smsflow.uploads.csv_max_rows');
+        $headers = [];
+        $rows = Csv::each($path, fn () => null, $maxRows, $headers);
+        $headers = array_map(fn ($h) => self::HEADER_ALIASES[$h] ?? $h, $headers);
+        if (! in_array('phone', $headers, true)) {
+            throw new AppException(ErrorCode::VALIDATION_ERROR, 'The file needs a column named phone (or mobile / number).', ['field' => 'file']);
+        }
+        if ($rows === 0) {
+            throw new AppException(ErrorCode::VALIDATION_ERROR, 'The file has no data rows.', ['field' => 'file']);
+        }
+        if ($rows > $maxRows) {
+            throw new AppException(ErrorCode::VALIDATION_ERROR, 'Import at most '.number_format($maxRows).' rows per file.', ['field' => 'file']);
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Creates or updates one batch of contacts (unique numbers) in a transaction.
+     *
+     * @param  list<array<string, mixed>>  $chunk
+     */
+    private function saveBatch(TenantContext $ctx, array $chunk, array $opts, array &$result): void
+    {
+        DB::transaction(function () use ($chunk, $ctx, $opts, &$result) {
+            $phones = array_column($chunk, 'phone');
+            $existing = Contact::withTrashed()->where('organizationId', $ctx->organizationId)->whereIn('phone', $phones)->pluck('id', 'phone');
+            $ts = now()->format('Y-m-d H:i:s.v');
+            $rows = array_map(fn ($r) => [
+                'id' => (string) Str::uuid(), 'organizationId' => $r['organizationId'], 'phone' => $r['phone'], 'name' => $r['name'],
+                'email' => $r['email'], 'company' => $r['company'], 'tags' => json_encode($r['tags'], JSON_UNESCAPED_UNICODE),
+                'customFields' => json_encode((object) $r['customFields'], JSON_UNESCAPED_UNICODE), 'consentStatus' => $r['consentStatus'],
+                'consentSource' => $r['consentSource'], 'consentAt' => $r['consentAt']?->format('Y-m-d H:i:s.v'), 'createdAt' => $ts, 'updatedAt' => $ts, 'deletedAt' => null,
+            ], $chunk);
+            // One statement per batch. Existing contacts keep their id and creation date, and a blank cell
+            // keeps the stored value.
+            $keepIfBlank = fn (string $col) => DB::raw("COALESCE(VALUES(`{$col}`), `contacts`.`{$col}`)");
+            $keepIfEmptyJson = fn (string $col) => DB::raw("IF(JSON_LENGTH(VALUES(`{$col}`)) = 0, `contacts`.`{$col}`, VALUES(`{$col}`))");
+            DB::table('contacts')->upsert($rows, ['organizationId', 'phone'], [
+                'name' => $keepIfBlank('name'), 'email' => $keepIfBlank('email'), 'company' => $keepIfBlank('company'),
+                'tags' => $keepIfEmptyJson('tags'), 'customFields' => $keepIfEmptyJson('customFields'),
+                'consentStatus', 'consentSource', 'consentAt', 'updatedAt', 'deletedAt',
+            ]);
+            $updated = count(array_filter($phones, fn ($p) => isset($existing[$p])));
+            $result['updated'] += $updated;
+            $result['created'] += count($chunk) - $updated;
+            if ($opts['groupId']) {
+                $ids = Contact::query()->where('organizationId', $ctx->organizationId)->whereIn('phone', $phones)->pluck('id');
+                DB::table('contact_group_members')->insertOrIgnore($ids->map(fn ($id) => ['groupId' => $opts['groupId'], 'contactId' => $id, 'addedAt' => $ts])->all());
+            }
+            $optedOut = array_filter($chunk, fn ($r) => $r['consentStatus'] === 'OPTED_OUT');
+            if ($optedOut) {
+                $result['suppressed'] += DB::table('suppression_entries')->insertOrIgnore(array_values(array_map(fn ($r) => [
+                    'id' => (string) Str::uuid(), 'organizationId' => $ctx->organizationId, 'phone' => $r['phone'], 'reason' => 'OPT_OUT', 'source' => 'CSV import', 'createdAt' => $ts,
+                ], $optedOut)));
+            }
+        });
     }
 
     /** Runs a stored import (from the job), recording progress; always deletes the file. */

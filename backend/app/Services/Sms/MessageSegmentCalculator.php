@@ -25,6 +25,9 @@ final class MessageSegmentCalculator
 
     private const GSM7_EXTENDED = "^{}\\[~]|€\f";
 
+    /** The one-byte part of GSM7_BASIC: text made only of these needs no per-character look-up. */
+    private const GSM7_ASCII = "@\$\n_\r !\"#%&'()*+,-./0123456789:;<=>?ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
     /** @var array<string, true>|null */
     private static ?array $basic = null;
 
@@ -42,6 +45,9 @@ final class MessageSegmentCalculator
     /** @return array{encoding: 'GSM7'|'UCS2', nonGsm: list<string>} */
     public static function detectEncoding(string $text): array
     {
+        if (strspn($text, self::GSM7_ASCII) === strlen($text)) {
+            return ['encoding' => 'GSM7', 'nonGsm' => []];
+        }
         self::sets();
         $nonGsm = [];
         foreach (mb_str_split($text) as $ch) {
@@ -95,12 +101,13 @@ final class MessageSegmentCalculator
         self::sets();
         $rules ??= self::STANDARD_RULES;
         ['encoding' => $encoding, 'nonGsm' => $nonGsm] = self::detectEncoding($text);
-        $chars = $text === '' ? [] : mb_str_split($text);
         $limits = $encoding === 'GSM7' ? $rules['gsm7'] : $rules['ucs2'];
-        $units = 0;
-        foreach ($chars as $ch) {
-            $units += self::charUnits($ch, $encoding);
-        }
+        $characters = mb_strlen($text);
+        // Characters that take two units: the GSM extension table, or UTF-16 surrogate pairs (emoji).
+        $double = $encoding === 'GSM7'
+            ? (int) preg_match_all('/[\^{}\\\\\[~\]|€\f]/u', $text)
+            : (int) preg_match_all('/[\x{10000}-\x{10FFFF}]/u', $text);
+        $units = $characters + $double;
 
         if ($units === 0) {
             $segments = 0;
@@ -109,15 +116,16 @@ final class MessageSegmentCalculator
             $segments = 1;
             $perSegment = (int) $limits['single'];
         } else {
-            $segments = self::splitParts($chars, $encoding, (int) $limits['multipart']);
             $perSegment = (int) $limits['multipart'];
+            // A two-unit character is never split between parts, which can cost a part more.
+            $segments = $double ? self::splitParts(mb_str_split($text), $encoding, $perSegment) : (int) ceil($units / $perSegment);
         }
 
         $capacity = $segments <= 1 ? (int) $limits['single'] : $segments * (int) $limits['multipart'];
 
         return [
             'encoding' => $encoding,
-            'characters' => count($chars),
+            'characters' => $characters,
             'units' => $units,
             'segments' => $segments,
             'perSegment' => $perSegment,

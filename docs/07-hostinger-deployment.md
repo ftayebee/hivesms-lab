@@ -272,7 +272,7 @@ new build is live.
 | `WORKER_IN_PROCESS=true` | Don't use: it depends on the web process staying up, which you don't control. |
 | Queue latency | Up to the cron interval (1 minute at best) for campaigns and retries. |
 | Throughput | Roughly ≤ 2,000 messages per tick, bounded by gateway latency and `WORKER_TICK_BUDGET_MS`. Large campaigns take several minutes. |
-| Request timeouts, memory, CPU | Not published. Large CSV imports (the app allows 10 MB) and launching very large campaigns run inside a request; test your largest expected import and campaign in staging. |
+| Request timeouts, memory, CPU | Not published. Large CSV imports (contacts: up to 50 MB / 200,000 rows; other CSV files 10 MB) and launching very large campaigns run inside a request; test your largest expected import and campaign in staging. |
 | Database connections | Shared MariaDB limits connections per user; keep `DATABASE_POOL_SIZE` small. |
 | Local file storage | App folder is replaced on deploy; use S3 or an absolute `LOCAL_DATA_DIR`. |
 | Redis / WebSockets | Not required by this app. |

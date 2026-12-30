@@ -96,7 +96,7 @@ return [
     'campaign_processing' => [
         'defaultBatchSize' => 100,
         'allowedBatchSizes' => [10, 100],
-        'maxDynamicRows' => (int) env('DYNAMIC_SMS_MAX_ROWS', 50000),
+        'maxDynamicRows' => (int) env('DYNAMIC_SMS_MAX_ROWS', 200000),
         'maxBatchesPerTick' => 20,
         'throttleMs' => 0,
         'providerConcurrency' => ['default' => 5, 'automas' => 5, 'http' => 5, 'mock' => 10],
@@ -164,8 +164,14 @@ return [
     ],
 
     'uploads' => [
+        // Report import files (read into memory as a whole).
         'csv_max_bytes' => 10 * 1024 * 1024,
-        'csv_max_rows' => 100000,
+        // Contact import and Dynamic SMS files (streamed). Keep in step with CSV_MAX_* in
+        // src/lib/csv.ts, the body limits in next.config.ts and docker/php.ini.
+        'contacts_csv_max_bytes' => 50 * 1024 * 1024,
+        'dynamic_csv_max_bytes' => 50 * 1024 * 1024,
+        // Contact import and export.
+        'csv_max_rows' => 200000,
         // Imports larger than this many bytes are processed by a queued job.
         'csv_sync_max_bytes' => 512 * 1024,
         'document_max_bytes' => 5 * 1024 * 1024,

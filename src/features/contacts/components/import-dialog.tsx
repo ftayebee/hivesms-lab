@@ -8,14 +8,35 @@ import { Field } from "@/components/ui/field";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { Alert } from "@/components/ui/misc";
 import { FormStatus, fieldError } from "@/components/shared/form-status";
+import type { ActionResult } from "@/lib/action-result";
+import { CSV_MAX_BYTES, CSV_MAX_ROWS, CSV_TOO_LARGE } from "@/lib/csv";
+import { compressCsvFile } from "@/lib/csv-upload";
 import { formatNumber } from "@/lib/format";
 import { importContactsAction } from "../actions";
+import type { ImportResult } from "../service";
 
 const SAMPLE = "phone,name,email,company,tags,consent,city\n01712345678,Rahima Khatun,rahima@example.com,Example Traders,\"vip,dhaka\",opted_in,Dhaka\n";
 
+const fileProblem = (error: string): ActionResult<ImportResult> => ({ ok: false, error, fieldErrors: { file: [error] } });
+
+/** Checks the size before uploading and compresses large files (see csv-upload.ts). */
+async function uploadContacts(prev: ActionResult<ImportResult> | null, formData: FormData): Promise<ActionResult<ImportResult>> {
+  const file = formData.get("file");
+  if (file instanceof File) {
+    if (file.size > CSV_MAX_BYTES) return fileProblem(CSV_TOO_LARGE);
+    formData.set("file", await compressCsvFile(file));
+  }
+  try {
+    return await importContactsAction(prev, formData);
+  } catch (e) {
+    if (e && typeof e === "object" && "digest" in e) throw e; // redirects and server errors
+    return fileProblem("The upload did not finish. Check your connection and try again, or split the file into smaller ones.");
+  }
+}
+
 export function ImportDialog({ groups }: { groups: { id: string; name: string }[] }) {
   const [open, setOpen] = useState(false);
-  const [state, action, pending] = useActionState(importContactsAction, null);
+  const [state, action, pending] = useActionState(uploadContacts, null);
   const result = state?.ok ? state.data : undefined;
   const sampleHref = `data:text/csv;charset=utf-8,${encodeURIComponent(SAMPLE)}`;
 
@@ -35,7 +56,7 @@ export function ImportDialog({ groups }: { groups: { id: string; name: string }[
           <>
             <DialogBody className="space-y-4">
               <Alert tone={result.invalid.length ? "warning" : "success"} title="Import finished">
-                {formatNumber(result.created)} created, {formatNumber(result.updated)} updated, {formatNumber(result.duplicates)} duplicate rows skipped, {formatNumber(result.invalid.length)} invalid.
+                {formatNumber(result.created)} created, {formatNumber(result.updated)} updated, {formatNumber(result.duplicates)} duplicate rows skipped, {formatNumber(result.invalidCount ?? result.invalid.length)} invalid.
                 {result.suppressed > 0 && ` ${formatNumber(result.suppressed)} opted-out numbers were added to your suppression list.`}
               </Alert>
               {result.invalid.length > 0 && (
@@ -70,7 +91,7 @@ export function ImportDialog({ groups }: { groups: { id: string; name: string }[
           <form action={action} noValidate>
             <DialogBody className="space-y-4">
               <FormStatus state={state} />
-              <Field label="CSV file" required hint="Up to 10 MB and 100,000 rows. Excel: File → Save As → CSV UTF-8." error={fieldError(state, "file")}>
+              <Field label="CSV file" required hint={`Up to ${CSV_MAX_BYTES / 1048576} MB and ${formatNumber(CSV_MAX_ROWS)} rows. Excel: File → Save As → CSV UTF-8.`} error={fieldError(state, "file")}>
                 <Input name="file" type="file" accept=".csv,text/csv" required className="h-auto py-1.5" />
               </Field>
               <div className="grid gap-4 sm:grid-cols-2">

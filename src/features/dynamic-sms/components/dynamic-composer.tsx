@@ -13,6 +13,8 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { SegmentMeter } from "@/components/dashboard/segment-meter";
 import { toast } from "@/components/ui/toaster";
 import type { SegmentationRules } from "@/lib/sms-segments";
+import { CSV_MAX_BYTES, CSV_TOO_LARGE } from "@/lib/csv";
+import { compressCsvFile } from "@/lib/csv-upload";
 import { dateToDhakaLocalInput, formatBDT, formatDateTime, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { estimateDynamicAction, previewDynamicAction, submitDynamicAction, uploadDynamicCsvAction } from "../actions";
@@ -109,13 +111,13 @@ export function DynamicComposer({ senders, templates, rules, balance, batchSizes
   }
 
   function onFile(file: File) {
-    if (file.size > 10 * 1024 * 1024) return toast.error("CSV files must be under 10 MB.");
+    if (file.size > CSV_MAX_BYTES) return toast.error(CSV_TOO_LARGE);
     setBusy("upload");
     setFormError(null);
     start(async () => {
       try {
         const fd = new FormData();
-        fd.set("file", file);
+        fd.set("file", await compressCsvFile(file));
         const r = await uploadDynamicCsvAction(fd);
         if (!r.ok) return fail(r);
         setErrors({});
@@ -124,6 +126,9 @@ export function DynamicComposer({ senders, templates, rules, balance, batchSizes
         setPreview(null);
         setEstimate(null);
         toast.success(`${formatNumber(r.data!.rowCount)} rows read from ${r.data!.fileName}.`);
+      } catch (e) {
+        if (e && typeof e === "object" && "digest" in e) throw e; // redirects and server errors
+        fail({ ok: false, error: "The upload did not finish. Check your connection and try again." });
       } finally {
         setBusy(null);
       }
@@ -202,7 +207,7 @@ export function DynamicComposer({ senders, templates, rules, balance, batchSizes
       <div className="space-y-6">
         {formError && <Alert tone="danger">{formError}</Alert>}
 
-        <Step n={1} title="Upload CSV" done={!!upload} description={`UTF-8 CSV with a header row, up to ${formatNumber(maxRows)} rows and 10 MB. Bangla and English are supported.`}>
+        <Step n={1} title="Upload CSV" done={!!upload} description={`UTF-8 CSV with a header row, up to ${formatNumber(maxRows)} rows and ${CSV_MAX_BYTES / 1048576} MB. Bangla and English are supported.`}>
           <div className="flex flex-wrap items-center gap-2">
             <input ref={fileRef} type="file" accept=".csv,text/csv" className="sr-only" tabIndex={-1} aria-label="Upload CSV" onChange={(e) => e.target.files?.[0] && (onFile(e.target.files[0]), (e.target.value = ""))} />
             <Button type="button" onClick={() => fileRef.current?.click()} loading={pending && busy === "upload"}>

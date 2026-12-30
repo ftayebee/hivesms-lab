@@ -46,10 +46,10 @@ const nextConfig: NextConfig = {
     // with "OS can't spawn worker thread".
     cpus: 2,
     optimizePackageImports: ["lucide-react", "recharts"],
-    // CSV imports (10 MB) and sender ID documents (3 × 5 MB) are uploaded through server actions.
-    serverActions: { bodySizeLimit: "16mb" },
+    // contact imports (50 MB) and sender ID documents (3 × 5 MB) are uploaded through server actions.
+    serverActions: { bodySizeLimit: "56mb" },
     // proxy.ts buffers request bodies on matched routes; keep this at or above the action limit.
-    proxyClientMaxBodySize: "16mb",
+    proxyClientMaxBodySize: "56mb",
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

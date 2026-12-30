@@ -204,7 +204,9 @@ export interface ImportResult {
   total: number;
   created: number;
   updated: number;
+  /** At most 200 rows are listed; invalidCount, when present, counts all of them. */
   invalid: { row: number; value: string; reason: string }[];
+  invalidCount?: number;
   duplicates: number;
   suppressed: number;
 }
@@ -329,6 +331,7 @@ export async function importContacts(
     organizationId: ctx.organizationId,
     metadata: { total: result.total, created: result.created, updated: result.updated, invalid: result.invalid.length, duplicates: result.duplicates },
   });
+  result.invalidCount = result.invalid.length;
   result.invalid = result.invalid.slice(0, 200);
   return result;
 }

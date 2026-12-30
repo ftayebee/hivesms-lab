@@ -88,18 +88,20 @@ class ComplianceService
     /**
      * Daily/monthly limits. Must run inside the send transaction AFTER locking the wallet row, so
      * concurrent sends of one organization are serialised.
+     *
+     * @param  int  $alreadyWritten  how many of $additional this transaction has already inserted
      */
-    public function assertWithinSendingLimits(string $organizationId, int $additional): void
+    public function assertWithinSendingLimits(string $organizationId, int $additional, int $alreadyWritten = 0): void
     {
         $org = Organization::query()->findOrFail($organizationId, ['id', 'dailySendLimit', 'monthlySendLimit']);
-        $today = Message::query()->where('organizationId', $organizationId)->where('createdAt', '>=', Dhaka::startOfDay()->format('Y-m-d H:i:s.v'))->count();
+        $today = Message::query()->where('organizationId', $organizationId)->where('createdAt', '>=', Dhaka::startOfDay()->format('Y-m-d H:i:s.v'))->count() - $alreadyWritten;
         if ($today + $additional > $org->dailySendLimit) {
             throw new AppException(ErrorCode::DAILY_LIMIT_EXCEEDED, "This send would exceed your daily limit of {$org->dailySendLimit} messages ({$today} sent today). Contact support to raise it.", [
                 'limit' => $org->dailySendLimit,
                 'used' => $today,
             ]);
         }
-        $month = Message::query()->where('organizationId', $organizationId)->where('createdAt', '>=', Dhaka::startOfMonth()->format('Y-m-d H:i:s.v'))->count();
+        $month = Message::query()->where('organizationId', $organizationId)->where('createdAt', '>=', Dhaka::startOfMonth()->format('Y-m-d H:i:s.v'))->count() - $alreadyWritten;
         if ($month + $additional > $org->monthlySendLimit) {
             throw new AppException(ErrorCode::MONTHLY_LIMIT_EXCEEDED, "This send would exceed your monthly limit of {$org->monthlySendLimit} messages. Contact support to raise it.", [
                 'limit' => $org->monthlySendLimit,

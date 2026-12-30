@@ -79,23 +79,32 @@ class DispatcherService
         for ($round = 0; $round < 4 && count($claimed) < $limit; $round++) {
             $now = now()->format('Y-m-d H:i:s.v');
             $bindings = [$now, $now];
+            $active = " AND EXISTS (SELECT 1 FROM organizations o WHERE o.id = m.organizationId AND o.status = 'ACTIVE')";
+            $sending = " AND (m.campaignId IS NULL OR EXISTS (SELECT 1 FROM campaigns c WHERE c.id = m.campaignId AND c.status = 'PROCESSING'))";
+            $order = 'm.nextAttemptAt, m.queuedAt, m.id';
+            $index = '';
+            if ($campaignId !== null) {
+                // Up to 200,000 messages wait here: read the next ones straight from the index. Ids are
+                // time-ordered, so this is list order; sorting by date would sort the whole queue for
+                // every batch. The campaign and its organization are checked once, not per message.
+                $index = 'FORCE INDEX (messages_campaignId_status_idx)';
+                $order = 'm.id';
+                $active = '';
+                $sending = " AND m.campaignId = ? AND EXISTS (SELECT 1 FROM campaigns c JOIN organizations o ON o.id = c.organizationId WHERE c.id = ? AND c.status = 'PROCESSING' AND o.status = 'ACTIVE')";
+                array_push($bindings, $campaignId, $campaignId);
+            } elseif ($standaloneOnly) {
+                // Must not wade through a large campaign's queue to find these (OTPs, API sends).
+                $index = 'FORCE INDEX (messages_campaignId_status_idx)';
+                $sending = ' AND m.campaignId IS NULL';
+            }
             $filter = '';
             if ($ids) {
                 $filter = ' AND m.id IN ('.implode(',', array_fill(0, count($ids), '?')).')';
-                $bindings = array_merge($bindings, $ids);
-            }
-            if ($campaignId !== null) {
-                $filter .= ' AND m.campaignId = ?';
-                $bindings[] = $campaignId;
-            } elseif ($standaloneOnly) {
-                $filter .= ' AND m.campaignId IS NULL';
+                array_push($bindings, ...$ids);
             }
             $bindings[] = $limit - count($claimed);
             $candidates = array_column(DB::select(
-                'SELECT m.id FROM messages m WHERE '.self::DUE.'
-                   AND (m.campaignId IS NULL OR EXISTS (SELECT 1 FROM campaigns c WHERE c.id = m.campaignId AND c.status = \'PROCESSING\'))
-                   AND EXISTS (SELECT 1 FROM organizations o WHERE o.id = m.organizationId AND o.status = \'ACTIVE\')'.$filter.'
-                 ORDER BY m.nextAttemptAt, m.queuedAt, m.id LIMIT ?',
+                "SELECT m.id FROM messages m {$index} WHERE ".self::DUE."{$sending}{$active}{$filter} ORDER BY {$order} LIMIT ?",
                 $bindings,
             ), 'id');
             if (! $candidates) {

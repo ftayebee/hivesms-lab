@@ -4,6 +4,7 @@ import { Alert } from "@/components/ui/misc";
 import { tenantWithPermission } from "@/lib/auth/session";
 import { laravelData, laravelPage } from "@/lib/laravel-api";
 import { laravelEnabled } from "@/lib/laravel/flags";
+import { CSV_MAX_ROWS } from "@/lib/csv";
 import type { SegmentationRules } from "@/lib/sms-segments";
 import { approvedSenderIds } from "@/features/sender-ids/service";
 import { DynamicComposer } from "@/features/dynamic-sms/components/dynamic-composer";
@@ -15,6 +16,7 @@ interface ComposerConfig {
   segmentation: SegmentationRules;
   balance: string;
   batching?: { default: number; allowed: number[] };
+  maxDynamicRows?: number;
 }
 
 /** Dynamic SMS: one personalised message per CSV row (docs/20). Laravel only, opt-in flag `dynamicSms`. */
@@ -39,7 +41,7 @@ export default async function DynamicSmsPage() {
           Verify your email address to send messages. You can still upload and preview.
         </Alert>
       )}
-      <DynamicComposer senders={options} templates={templates} rules={config.segmentation} balance={Number(config.balance)} batchSizes={batching.allowed} defaultBatchSize={batching.default} maxRows={50_000} />
+      <DynamicComposer senders={options} templates={templates} rules={config.segmentation} balance={Number(config.balance)} batchSizes={batching.allowed} defaultBatchSize={batching.default} maxRows={config.maxDynamicRows ?? CSV_MAX_ROWS} />
     </>
   );
 }

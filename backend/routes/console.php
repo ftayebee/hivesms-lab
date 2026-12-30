@@ -152,9 +152,13 @@ Schedule::command('sms:work')->everyMinute()->withoutOverlapping(5)->onOneServer
 
 // Queued jobs (campaign launch, inline dispatch fallback, emails, CSV imports) on hosts without a
 // supervisor: drain the database queue each minute. On a VPS run `php artisan queue:work` under
-// Supervisor/systemd instead and set QUEUE_WORKER_VIA_SCHEDULER=false.
+// Supervisor/systemd instead, plus exactly one
+// `php artisan queue:work --queue=imports --tries=1`, and set QUEUE_WORKER_VIA_SCHEDULER=false.
 if (config('smsflow.queue_worker_via_scheduler')) {
     Schedule::command('queue:work --stop-when-empty --max-time=55 --tries=3 --timeout=50')->everyMinute()->withoutOverlapping(5)->onOneServer()->runInBackground();
+    // Contact imports and launches of large campaigns: up to 15 minutes each (the job's own timeout),
+    // so they get a separate worker. The lock outlives the longest run: no job is picked up twice.
+    Schedule::command('queue:work --queue=imports --stop-when-empty --max-time=55 --tries=1')->everyMinute()->withoutOverlapping(20)->onOneServer()->runInBackground();
 }
 
 Schedule::command('app:housekeeping')->everyTenMinutes()->withoutOverlapping()->onOneServer();
