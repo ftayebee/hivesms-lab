@@ -299,7 +299,7 @@ html[data-theme="dark"] .panel-sidebar {
   }
   [lang="bn"] body,
   .font-bangla {
-    font-family: var(--font-bangla), var(--font-geist-sans), sans-serif;
+    font-family: var(--font-bangla), var(--font-bangla-latin), var(--font-geist-sans), sans-serif;
   }
 }
 

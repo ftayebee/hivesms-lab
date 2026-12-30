@@ -1,17 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, Hind_Siliguri, Inter, Plus_Jakarta_Sans } from "next/font/google";
 import { Toaster } from "@/components/ui/toaster";
 import { siteConfig } from "@/config/site";
 import { PANEL_THEME_SCRIPT } from "@/components/shared/panel-theme-script";
+import { fontVariables } from "./fonts";
 import "./globals.css";
-
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"], display: "swap" });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"], display: "swap" });
-const bangla = Hind_Siliguri({ variable: "--font-bangla", subsets: ["bengali"], weight: ["400", "500", "600", "700"], display: "swap" });
-// The admin panel and dashboard faces (globals.css, html:has([data-panel])). Not preloaded: the
-// marketing pages never use them.
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"], display: "swap", preload: false });
-const jakarta = Plus_Jakarta_Sans({ variable: "--font-jakarta", subsets: ["latin"], weight: ["500", "600", "700"], display: "swap", preload: false });
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
@@ -32,7 +24,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // data-theme is set before paint by the script below (the panels' light/dark choice, see
     // panel-theme.tsx); only the admin panel and dashboard read it.
-    <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} ${bangla.variable} ${inter.variable} ${jakarta.variable} antialiased`}>
+    <html lang="en" suppressHydrationWarning className={`${fontVariables} antialiased`}>
       <head>
         {/* text/plain on the client: the script runs once, before paint, and React does not warn about it. */}
         <script
