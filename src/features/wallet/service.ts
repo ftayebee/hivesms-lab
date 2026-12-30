@@ -25,7 +25,7 @@ export const topUpSchema = z
       .transform((v) => v || undefined)
       .pipe(z.uuid().optional()),
     amount: z.coerce.number().positive("Enter an amount.").max(10_000_000).optional().catch(undefined),
-    provider: z.string().min(1, "Choose a payment method.").max(30),
+    provider: z.string().min(1, "Choose a payment method.").max(60),
   })
   .refine((v) => v.packageId || v.amount, { message: "Choose a package or enter an amount.", path: ["amount"] });
 

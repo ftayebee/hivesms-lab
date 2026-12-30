@@ -30,7 +30,7 @@ export function organizationJsonLd() {
     "@id": `${siteConfig.url}/#organization`,
     name: siteConfig.name,
     url: siteConfig.url,
-    logo: `${siteConfig.url}/icon.svg`,
+    logo: `${siteConfig.url}/brand/smsflow-mark.png`,
     description: siteConfig.description,
     areaServed: { "@type": "Country", name: "Bangladesh" },
     knowsLanguage: ["en", "bn"],

@@ -37,7 +37,7 @@ class ManualPaymentProvider implements PaymentProviderInterface
         return ['type' => 'manual', 'instructions' => $this->instructions];
     }
 
-    public function handleCallback(array $query, array $form): ?array
+    public function handleCallback(array $query, array $form, array $context = []): ?array
     {
         return null;
     }

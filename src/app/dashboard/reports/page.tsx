@@ -13,12 +13,13 @@ import { EmptyState, PageHeader, PermissionDenied } from "@/components/shared/st
 import { tenantWithPermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/context";
 import { formatBDT, formatDateTime, formatNumber, formatPercent } from "@/lib/format";
-import { formatBdPhone } from "@/lib/phone";
 import { getT } from "@/i18n/server";
 import { parseRange } from "@/features/reports/range";
-import { REPORT_PAGE_SIZE, reportFiltersSchema } from "@/features/reports/messages";
+import { reportFiltersSchema } from "@/features/reports/messages";
 import { loadReportsPage } from "@/features/reports/page-data";
 import { laravelPage } from "@/lib/laravel-api";
+import { campaignGroups } from "@/features/reports/laravel";
+import { ReportRowActions } from "@/features/reports/components/report-actions";
 
 export const metadata = { title: "Reports" };
 
@@ -31,7 +32,9 @@ export default async function ReportsPage({ searchParams }: PageProps<"/dashboar
   const rawFilters = reportFiltersSchema.parse(sp);
   const page = parsePage(sp.page);
 
-  const { totals, daily, operators, failures, messages, campaigns, senders } = await laravelPage(() => loadReportsPage(ctx, range, rawFilters, page));
+  const [{ totals, daily, operators, failures, campaigns, senders }, groups] = await laravelPage(() => Promise.all([loadReportsPage(ctx, range, rawFilters, page), campaignGroups(range, rawFilters, page)]));
+  const canShare = can(ctx, "reports:export");
+  const rangeQs = new URLSearchParams(Object.entries(sp).filter(([k, v]) => typeof v === "string" && ["range", "from", "to"].includes(k)) as [string, string][]).toString();
   const statusLabel = (s: string) => t.status[s as keyof typeof t.status] ?? s;
   const qs = new URLSearchParams(Object.entries(sp).filter(([k, v]) => typeof v === "string" && k !== "page") as [string, string][]).toString();
 
@@ -53,7 +56,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/dashboar
       <div className="mb-4">
         <DateRangeFilter current={range.key} />
       </div>
-      <form method="get" className="mb-6 grid gap-3 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-6" aria-label="Report filters">
+      <form method="get" data-slot="card" className="mb-6 grid gap-3 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-6" aria-label="Report filters">
         {typeof sp.range === "string" && <input type="hidden" name="range" value={sp.range} />}
         {typeof sp.from === "string" && <input type="hidden" name="from" value={sp.from} />}
         {typeof sp.to === "string" && <input type="hidden" name="to" value={sp.to} />}
@@ -171,53 +174,74 @@ export default async function ReportsPage({ searchParams }: PageProps<"/dashboar
           </div>
 
           <Card className="mt-6">
-            <CardHeader>
-              <CardTitle>Message log</CardTitle>
-              <CardDescription>{formatNumber(messages.total)} messages</CardDescription>
+            <CardHeader className="flex-row items-end justify-between gap-4">
+              <div>
+                <CardTitle>Campaign reports</CardTitle>
+                <CardDescription>
+                  {formatNumber(groups.total)} {groups.total === 1 ? "campaign" : "campaigns"} with messages in this period · standard, dynamic and API sends
+                </CardDescription>
+              </div>
             </CardHeader>
             <div className="relative overflow-x-auto">
               <table className="w-full text-sm">
-                <caption className="sr-only">Message log</caption>
+                <caption className="sr-only">Reports grouped by campaign</caption>
                 <thead className="bg-surface/70">
                   <tr>
-                    {["Time", "Recipient", "Status", "Source", "Sender", "Segments", "Cost", "Details"].map((h) => (
-                      <th key={h} scope="col" className="h-10 whitespace-nowrap border-y border-border px-4 text-left text-xs font-medium text-muted-foreground">
-                        {h}
+                    {["Campaign", "Sender ID", "Recipients", "Delivery", "Total cost", ""].map((h, i) => (
+                      <th key={h || i} scope="col" className={`h-10 whitespace-nowrap border-y border-border px-4 text-xs font-medium text-muted-foreground ${i >= 2 && i <= 4 ? "text-right" : "text-left"}`}>
+                        {h || <span className="sr-only">Actions</span>}
                       </th>
                     ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {messages.rows.map((m) => (
-                    <tr key={m.id} className="hover:bg-surface/60">
-                      <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">{formatDateTime(m.createdAt)}</td>
-                      <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[13px]">{formatBdPhone(m.to)}</td>
-                      <td className="px-4 py-2.5">
-                        <StatusBadge status={m.status} label={statusLabel(m.status)} />
-                      </td>
-                      <td className="px-4 py-2.5">
-                        {m.campaign ? (
-                          <Link href={`/dashboard/campaigns/${m.campaign.id}`} className="block max-w-40 truncate hover:text-primary">
-                            {m.campaign.name}
-                          </Link>
-                        ) : (
-                          <Badge tone="outline">{m.source === "API" ? "API" : m.source === "IMPORT" ? "Imported" : "Dashboard"}</Badge>
-                        )}
-                      </td>
-                      <td className="px-4 py-2.5 font-mono text-xs">{m.senderValue}</td>
-                      <td className="px-4 py-2.5 tabular">{m.segments}</td>
-                      <td className="whitespace-nowrap px-4 py-2.5 tabular">{formatBDT(m.cost.toString())}</td>
-                      <td className="px-4 py-2.5">
-                        <Link href={`/dashboard/reports/messages/${m.id}`} className="text-primary hover:underline">
-                          View
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
+                  {groups.rows.map((g) => {
+                    const done = g.delivered + g.failed;
+                    return (
+                      <tr key={g.key} className="hover:bg-surface/60">
+                        <td className="max-w-72 px-4 py-3">
+                          {g.campaign ? (
+                            <Link href={`/dashboard/campaigns/${g.campaign.id}`} className="block truncate font-medium hover:text-primary">
+                              {g.campaign.name}
+                            </Link>
+                          ) : (
+                            <span className="font-medium">API &amp; single sends</span>
+                          )}
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            <Badge tone={g.key === "api" ? "outline" : g.campaign?.kind === "DYNAMIC" ? "primary" : "neutral"}>{g.key === "api" ? "API" : g.campaign?.kind === "DYNAMIC" ? "Dynamic SMS" : "Campaign"}</Badge>
+                            {g.campaign && <StatusBadge status={g.campaign.status} label={statusLabel(g.campaign.status)} />}
+                            {g.lastAt && <span className="text-xs text-muted-foreground">{formatDateTime(new Date(g.lastAt))}</span>}
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 font-mono text-xs">{g.campaign?.senderValue ?? "Various"}</td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right">
+                          <div className="font-semibold tabular">{formatNumber(g.recipients)}</div>
+                          <div className="text-xs text-muted-foreground tabular">{formatNumber(g.segments)} segments</div>
+                        </td>
+                        <td className="min-w-44 px-4 py-3">
+                          <div className="flex justify-end gap-2 text-xs tabular">
+                            <span className="text-success">{formatNumber(g.delivered)} delivered</span>
+                            {g.failed > 0 && <span className="text-destructive">{formatNumber(g.failed)} failed</span>}
+                            {g.pending > 0 && <span className="text-muted-foreground">{formatNumber(g.pending)} pending</span>}
+                          </div>
+                          <Progress className="mt-1.5" value={g.delivered} max={Math.max(1, done + g.pending)} label={`${g.campaign?.name ?? "API"} delivered share`} tone="success" />
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular">{formatBDT(g.cost)}</td>
+                        <td className="px-4 py-3">
+                          <ReportRowActions
+                            viewHref={g.campaign ? `/dashboard/reports/campaigns/${g.campaign.id}` : `/dashboard/reports/campaigns/api${rangeQs ? `?${rangeQs}` : ""}`}
+                            campaignId={g.campaign?.id ?? null}
+                            shareToken={g.shareToken}
+                            canShare={canShare}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
-            <Pagination page={page} pageSize={REPORT_PAGE_SIZE} total={messages.total} searchParams={sp} basePath="/dashboard/reports" />
+            <Pagination page={page} pageSize={25} total={groups.total} searchParams={sp} basePath="/dashboard/reports" />
           </Card>
         </>
       )}

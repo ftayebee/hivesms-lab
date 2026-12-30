@@ -12,7 +12,8 @@ interface FieldProps {
   hint?: React.ReactNode;
   error?: string | string[] | null;
   required?: boolean;
-  optional?: boolean;
+  /** true shows "(optional)"; a string shows that text instead, for translated forms. */
+  optional?: boolean | string;
   className?: string;
   labelAction?: React.ReactNode;
   id?: string;
@@ -49,7 +50,7 @@ export function Field({ label, children, hint, error, required, optional, classN
               *
             </span>
           )}
-          {optional && <span className="ml-1.5 text-xs font-normal text-muted-foreground">(optional)</span>}
+          {optional && <span className="ml-1.5 text-xs font-normal text-muted-foreground">{typeof optional === "string" ? optional : "(optional)"}</span>}
         </Label>
         {labelAction}
       </div>

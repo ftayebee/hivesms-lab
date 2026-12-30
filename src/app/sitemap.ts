@@ -1,9 +1,14 @@
 import type { MetadataRoute } from "next";
 import { siteConfig } from "@/config/site";
+import { getBrand } from "@/lib/brand";
 import { solutions } from "@/content/marketing";
 import { docPages } from "@/content/docs";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+// Per request: a reseller domain gets a different answer (docs/26), so this must never be prerendered.
+export const dynamic = "force-dynamic";
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  if ((await getBrand()).isWhiteLabel) return []; // reseller domains publish nothing (docs/26)
   const base = siteConfig.url.replace(/\/$/, "");
   const now = new Date();
   const pages: [string, number, MetadataRoute.Sitemap[number]["changeFrequency"]][] = [

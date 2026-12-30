@@ -5,7 +5,8 @@ import { z } from "zod";
 import { formToObject, type ActionResult } from "@/lib/action-result";
 import { tenantAction } from "@/lib/tenant-action";
 import { AppError } from "@/lib/errors";
-import { CSV_MAX_BYTES } from "@/lib/csv";
+import { CSV_MAX_BYTES, CSV_TOO_LARGE } from "@/lib/csv";
+import { expandCsvFile } from "@/lib/csv-upload.server";
 import { laravelEnabled } from "@/lib/laravel/flags";
 import * as viaLaravel from "./laravel";
 import { contactSchema, groupSchema, suppressionSchema } from "./schemas";
@@ -70,9 +71,10 @@ export async function deleteContactAction(id: string): Promise<ActionResult> {
 
 export async function importContactsAction(_prev: unknown, formData: FormData): Promise<ActionResult<ImportResult>> {
   return tenantAction<ImportResult>("contacts:write", async (ctx) => {
-    const file = formData.get("file");
-    if (!(file instanceof File) || file.size === 0) throw new AppError("VALIDATION_ERROR", "Choose a CSV file to import.", { field: "file" });
-    if (file.size > CSV_MAX_BYTES) throw new AppError("VALIDATION_ERROR", "The file is larger than 10 MB. Split it into smaller files.", { field: "file" });
+    const sent = formData.get("file");
+    if (!(sent instanceof File) || sent.size === 0) throw new AppError("VALIDATION_ERROR", "Choose a CSV file to import.", { field: "file" });
+    const file = await expandCsvFile(sent, CSV_MAX_BYTES); // the browser compresses large files
+    if (!file || file.size > CSV_MAX_BYTES) throw new AppError("VALIDATION_ERROR", CSV_TOO_LARGE, { field: "file" });
     const name = file.name.toLowerCase();
     if (!name.endsWith(".csv") && !name.endsWith(".txt")) {
       throw new AppError("VALIDATION_ERROR", "Upload a .csv file. To import from Excel, use File → Save As → CSV UTF-8.", { field: "file" });

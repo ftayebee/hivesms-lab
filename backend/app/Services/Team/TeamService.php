@@ -87,7 +87,7 @@ class TeamService
         ]);
         $orgName = (string) Organization::query()->whereKey($ctx->organizationId)->value('name');
         $inviter = (string) User::query()->whereKey($ctx->userId)->value('name');
-        $this->mailer->send($email, EmailTemplates::invitation($orgName, $inviter, $role->name, config('smsflow.frontend_url')."/invite/{$token}"));
+        $this->mailer->sendForOrganization($email, $ctx->organizationId, fn () => EmailTemplates::invitation($orgName, $inviter, $role->name, EmailTemplates::baseUrl()."/invite/{$token}"));
         $this->audit->log('team.invite', $ctx->actor(), $ctx->organizationId, 'invitation', $inv->id, ['email' => $email, 'role' => $roleKey]);
 
         return $inv->load('role:id,key,name');

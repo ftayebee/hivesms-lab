@@ -86,6 +86,7 @@ const FORWARD_REQUEST_HEADERS = [
   "x-signature",
   "x-webhook-signature",
   "x-hub-signature-256",
+  "stripe-signature",
 ];
 const FORWARD_RESPONSE_HEADERS = ["content-type", "content-disposition", "retry-after", "x-request-id", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset", "location", "cache-control"];
 

@@ -36,7 +36,7 @@ export default async function WalletPage() {
       <div className="grid gap-6 xl:grid-cols-[22rem_1fr] [&>*]:min-w-0">
         <div className="space-y-6">
           <Card className="overflow-hidden">
-            <div className="bg-primary p-5 text-primary-foreground">
+            <div data-hero className="bg-primary p-5 text-primary-foreground">
               <p className="flex items-center gap-2 text-sm opacity-85">
                 <Wallet className="size-4" aria-hidden /> Available balance
               </p>

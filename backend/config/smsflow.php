@@ -96,7 +96,7 @@ return [
     'campaign_processing' => [
         'defaultBatchSize' => 100,
         'allowedBatchSizes' => [10, 100],
-        'maxDynamicRows' => (int) env('DYNAMIC_SMS_MAX_ROWS', 50000),
+        'maxDynamicRows' => (int) env('DYNAMIC_SMS_MAX_ROWS', 200000),
         'maxBatchesPerTick' => 20,
         'throttleMs' => 0,
         'providerConcurrency' => ['default' => 5, 'automas' => 5, 'http' => 5, 'mock' => 10],
@@ -136,6 +136,8 @@ return [
         'sslcommerz_store_password' => env('PAYMENT_PROVIDER_SECRET', ''),
         'sslcommerz_live' => env('PAYMENT_PROVIDER_LIVE', false),
         'manual_instructions' => 'Transfer the total amount to the account shown on your invoice, then submit the transaction reference below. Credits are added after our team verifies the payment.',
+        // Public IPv4 of this server, shown to admins for gateways that whitelist IPs (Nagad). Empty: resolved from FRONTEND_URL.
+        'server_ip' => env('SERVER_PUBLIC_IP', ''),
     ],
 
     // Fixed-window limits backed by rate_limit_buckets (shared with the Node app during the transition).
@@ -146,6 +148,8 @@ return [
         'password_reset_per_ip' => ['limit' => 5, 'window' => 3600],
         'otp_per_user' => ['limit' => 5, 'window' => 3600],
         'public_form_per_ip' => ['limit' => 5, 'window' => 600],
+        // Shared live campaign reports refresh every few seconds while open.
+        'live_report_per_ip' => ['limit' => 240, 'window' => 60],
         'api_per_key' => ['limit' => (int) env('API_RATE_LIMIT_PER_MINUTE', 600), 'window' => 60],
         'api_send_per_key' => ['limit' => (int) env('API_SEND_RATE_LIMIT_PER_MINUTE', 120), 'window' => 60],
         'api_auth_failures_per_ip' => ['limit' => 30, 'window' => 300],
@@ -160,8 +164,14 @@ return [
     ],
 
     'uploads' => [
+        // Report import files (read into memory as a whole).
         'csv_max_bytes' => 10 * 1024 * 1024,
-        'csv_max_rows' => 100000,
+        // Contact import and Dynamic SMS files (streamed). Keep in step with CSV_MAX_* in
+        // src/lib/csv.ts, the body limits in next.config.ts and docker/php.ini.
+        'contacts_csv_max_bytes' => 50 * 1024 * 1024,
+        'dynamic_csv_max_bytes' => 50 * 1024 * 1024,
+        // Contact import and export.
+        'csv_max_rows' => 200000,
         // Imports larger than this many bytes are processed by a queued job.
         'csv_sync_max_bytes' => 512 * 1024,
         'document_max_bytes' => 5 * 1024 * 1024,
@@ -180,9 +190,9 @@ return [
 
     'site' => [
         'name' => env('APP_NAME', 'SMSFLOW BD'),
-        'legal_name' => env('SITE_LEGAL_NAME', 'SMSFLOW BD (operating company name - configure)'),
-        'address' => env('SITE_ADDRESS', 'Company address, Dhaka, Bangladesh (configure)'),
-        'support_email' => env('SITE_SUPPORT_EMAIL', 'support@example.com'),
-        'sales_email' => env('SITE_SALES_EMAIL', 'sales@example.com'),
+        'legal_name' => env('SITE_LEGAL_NAME', 'SMSFLOW BD'),
+        'address' => env('SITE_ADDRESS', 'Dhaka, Bangladesh'),
+        'support_email' => env('SITE_SUPPORT_EMAIL', 'support@smsflow.bd'),
+        'sales_email' => env('SITE_SALES_EMAIL', 'support@smsflow.bd'),
     ],
 ];

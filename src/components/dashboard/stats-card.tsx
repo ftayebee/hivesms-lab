@@ -27,16 +27,16 @@ export function StatsCard({
     neutral: "bg-muted text-muted-foreground",
   };
   return (
-    <div className={cn("rounded-lg border border-border bg-card p-4 shadow-xs", className)}>
+    <div data-slot="card" className={cn("group rounded-lg border border-border bg-card p-4", className)}>
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[13px] font-medium text-muted-foreground">{label}</p>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{label}</p>
         {Icon && (
-          <span className={cn("grid size-7 shrink-0 place-items-center rounded-md", tones[tone])}>
+          <span className={cn("grid size-7 shrink-0 place-items-center rounded-md transition-transform duration-500 group-hover:-rotate-6 group-hover:scale-110", tones[tone])}>
             <Icon className="size-4" aria-hidden />
           </span>
         )}
       </div>
-      <p className="mt-2 text-2xl font-semibold tracking-tight tabular">{value}</p>
+      <p data-display className="mt-2 text-2xl font-semibold tracking-tight tabular [html:has([data-panel])_&]:mt-1 [html:has([data-panel])_&]:text-[26px] [html:has([data-panel])_&]:font-extrabold">{value}</p>
       {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
       {footer && <div className="mt-3">{footer}</div>}
     </div>

@@ -44,19 +44,33 @@ class ResellerBilling
      */
     public function charge(string $organizationId, array &$rows, string $referenceType, string $referenceId, string $description, ?string $createdById = null): void
     {
+        $this->debit($organizationId, $this->price($organizationId, $rows), $referenceType, $referenceId, $description, $createdById);
+    }
+
+    /** Sets `wholesaleCost` on every row and returns the total ('0' without a reseller). Charges nothing. */
+    public function price(string $organizationId, array &$rows): string
+    {
+        $total = '0';
         $resellerId = $this->resellerOf($organizationId);
         if (! $resellerId || ! $rows) {
-            return;
+            return $total;
         }
         $plan = $this->pricing->planFor($resellerId);
-        $total = '0';
         foreach ($rows as &$row) {
             $rate = SmsCostCalculator::rateFor($plan, (string) $row['smsType'], (string) $row['senderType']);
             $row['wholesaleCost'] = SmsCostCalculator::messageCost((int) $row['segments'], 1, $rate);
             $total = Money::add($total, $row['wholesaleCost']);
         }
         unset($row);
-        if (! Money::isPositive($total)) {
+
+        return $total;
+    }
+
+    /** Charges the reseller a total from price(). Call after the customer's own debit, in the same transaction. */
+    public function debit(string $organizationId, string $total, string $referenceType, string $referenceId, string $description, ?string $createdById = null): void
+    {
+        $resellerId = $this->resellerOf($organizationId);
+        if (! $resellerId || ! Money::isPositive($total)) {
             return;
         }
 

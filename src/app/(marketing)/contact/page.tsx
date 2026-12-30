@@ -18,13 +18,19 @@ export const revalidate = 300;
 
 export default async function ContactPage() {
   const { contactResolved: c } = await getSiteContent();
-  const items = [
-    { icon: Mail, label: "Sales", value: c.salesEmail, href: `mailto:${c.salesEmail}` },
-    { icon: Mail, label: "Support", value: c.supportEmail, href: `mailto:${c.supportEmail}` },
+  const emails =
+    c.salesEmail === c.supportEmail
+      ? [{ icon: Mail, label: "Email", value: c.supportEmail, href: `mailto:${c.supportEmail}` }]
+      : [
+          { icon: Mail, label: "Sales", value: c.salesEmail, href: `mailto:${c.salesEmail}` },
+          { icon: Mail, label: "Support", value: c.supportEmail, href: `mailto:${c.supportEmail}` },
+        ];
+  const items: { icon: typeof Mail; label: string; value: string; href?: string }[] = [
+    ...emails,
     { icon: Phone, label: "Phone", value: c.phone },
     { icon: MapPin, label: "Office", value: c.address },
     { icon: Clock, label: "Hours", value: c.hours },
-  ];
+  ].filter((i) => Boolean(i.value));
   return (
     <>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Contact", path: "/contact" }])} />

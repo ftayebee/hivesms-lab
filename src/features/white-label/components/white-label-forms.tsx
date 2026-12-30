@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
 import { Alert } from "@/components/ui/misc";
+import { Checkbox } from "@/components/ui/menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useActionFeedback, runWithToast } from "@/hooks/use-action-feedback";
@@ -18,15 +19,16 @@ import {
   reactivateWhiteLabelAction,
   saveBrandingAction,
   savePricingAction,
+  shareSenderIdsAction,
 } from "../actions";
-import type { DomainOption, Quote, WhiteLabel } from "../types";
+import type { DomainOption, Quote, ShareableSenderId, WhiteLabel } from "../types";
 
 type Err = Record<string, string[]> | undefined;
 const err = (e: Err, k: string) => e?.[k];
 
 /** Brand name, colour, logo and the contacts shown to the reseller's customers. */
 function BrandFields({ wl, errors }: { wl?: WhiteLabel | null; errors: Err }) {
-  const [color, setColor] = useState(wl?.primaryColor ?? "#1e3fa8");
+  const [color, setColor] = useState(wl?.primaryColor ?? "#0050f8");
   return (
     <>
       <Field label="Brand name" required hint="Shown in the header, page titles and sign-in pages on your domain." error={err(errors, "brandName")}>
@@ -102,6 +104,11 @@ export function ApplyForm({ quotes, wholesale, previous }: { quotes: Record<Doma
   return (
     <form action={action} className="grid gap-5">
       {state && !state.ok && !errors && <Alert tone="danger">{state.error}</Alert>}
+      {previous && (
+        <Alert tone="info" title="Filled in from your earlier request">
+          Check every field before you submit: the brand, logo, support contacts, domain and prices below are what we will review. Clear any field you no longer want.
+        </Alert>
+      )}
       <BrandFields wl={previous} errors={errors} />
 
       <fieldset className="grid gap-3">
@@ -283,6 +290,69 @@ export function AdjustBalanceDialog({ customer }: { customer: { id: string; name
             }
           >
             {pending ? "Saving…" : direction === "CREDIT" ? "Add balance" : "Deduct balance"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Pick which of the reseller's approved sender IDs one customer may use (any number). */
+export function ShareSenderIdsDialog({ customer, senderIds }: { customer: { id: string; name: string; sharedSenderIds: string[] }; senderIds: ShareableSenderId[] }) {
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState<string[]>(customer.sharedSenderIds);
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  const changed = selected.length !== customer.sharedSenderIds.length || selected.some((s) => !customer.sharedSenderIds.includes(s));
+  const toggle = (id: string, on: boolean) => setSelected((cur) => (on ? [...new Set([...cur, id])] : cur.filter((x) => x !== id)));
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (pending) return;
+        if (o) setSelected(customer.sharedSenderIds);
+        setOpen(o);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button size="sm" variant="secondary">
+          Sender IDs{customer.sharedSenderIds.length ? ` (${customer.sharedSenderIds.length})` : ""}
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Sender IDs: {customer.name}</DialogTitle>
+          <DialogDescription>Tick the sender IDs this customer may send from. Without any, they send from the shared number. Removing one stops it for new messages.</DialogDescription>
+        </DialogHeader>
+        <DialogBody className="grid gap-2">
+          {senderIds.length === 0 ? (
+            <p className="text-sm text-muted-foreground">You have no approved sender IDs yet. Request one on the Sender IDs page, or ask us to assign one.</p>
+          ) : (
+            senderIds.map((s) => (
+              <label key={s.id} className="flex cursor-pointer items-center gap-3 rounded-md border border-border px-3 py-2 text-sm hover:bg-muted/50">
+                <Checkbox checked={selected.includes(s.id)} onCheckedChange={(v) => toggle(s.id, v === true)} aria-label={`Share ${s.value}`} />
+                <span className="font-medium tabular-nums">{s.value}</span>
+                <span className="ml-auto text-xs text-muted-foreground">{s.type === "MASKING" ? "Masking" : "Non-masking"}</span>
+              </label>
+            ))
+          )}
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="secondary" onClick={() => setOpen(false)} disabled={pending}>
+            Close
+          </Button>
+          <Button
+            disabled={pending || !changed}
+            onClick={() =>
+              start(async () => {
+                if (await runWithToast(() => shareSenderIdsAction(customer.id, selected))) {
+                  setOpen(false);
+                  router.refresh();
+                }
+              })
+            }
+          >
+            {pending ? "Saving…" : "Save"}
           </Button>
         </DialogFooter>
       </DialogContent>

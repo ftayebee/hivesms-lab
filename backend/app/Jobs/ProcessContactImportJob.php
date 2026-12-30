@@ -15,6 +15,10 @@ use Throwable;
  * Imports a large contact CSV in the background. The import is idempotent (contacts are keyed by
  * (organizationId, phone)), so re-uploading the same file after a failure is harmless. The
  * temporary file is deleted after the run, and on final failure.
+ *
+ * Runs on its own "imports" queue: a long import must not hold up e-mails and campaign launches on
+ * the default queue. Exactly one worker may serve that queue (see routes/console.php), because an
+ * import can outlast the connection's retry_after and a second worker would then take the same job.
  */
 class ProcessContactImportJob implements ShouldQueue
 {
@@ -36,7 +40,9 @@ class ProcessContactImportJob implements ShouldQueue
         public readonly string $storedPath,
         public readonly array $context,
         public readonly array $opts,
-    ) {}
+    ) {
+        $this->onQueue('imports');
+    }
 
     public function handle(ContactImportService $imports): void
     {

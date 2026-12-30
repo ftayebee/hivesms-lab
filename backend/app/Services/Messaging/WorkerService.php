@@ -2,6 +2,8 @@
 
 namespace App\Services\Messaging;
 
+use App\Jobs\LaunchCampaignJob;
+use App\Models\Campaign;
 use App\Models\IdempotencyKey;
 use App\Models\Message;
 use App\Models\Payment;
@@ -39,6 +41,12 @@ class WorkerService
 
         $launched = 0;
         foreach ($this->campaigns->dueCampaignIds() as $id) {
+            $campaign = Campaign::query()->find($id, ['id', 'recipientCount']);
+            if ($campaign && LaunchCampaignJob::isLarge($campaign)) {
+                LaunchCampaignJob::start($campaign); // minutes of work: not in this tick, which sends everybody's messages
+
+                continue;
+            }
             // Inline here (we are already in the background); the claim makes double launches impossible.
             $launched += (int) ($this->campaigns->launch($id)['launched'] ?? false);
         }

@@ -10,20 +10,23 @@ import { formatBDT } from "@/lib/format";
 import { enabledOptInFeatures, laravelEnabled } from "@/lib/laravel/flags";
 import { getLaravelMe } from "@/lib/laravel/session";
 import { getBrand } from "@/lib/brand";
+import { whiteLabelLayoutMetadata } from "@/lib/seo-brand";
 import { BrandProvider } from "@/components/shared/brand-context";
 import { BrandStyle } from "@/components/shared/brand-style";
+import { SupportChat } from "@/components/shared/support-chat";
+import { SiteUnavailable } from "@/components/shared/site-unavailable";
 import type { Metadata } from "next";
 
 export async function generateMetadata(): Promise<Metadata> {
   const brand = await getBrand();
-  return {
-    title: brand.isWhiteLabel ? { default: "Dashboard", template: `%s | ${brand.name}` } : "Dashboard",
-    robots: { index: false, follow: false },
-    ...(brand.isWhiteLabel && brand.logoUrl ? { icons: { icon: brand.logoUrl } } : {}),
-  };
+  if (brand.unavailable) return { title: { absolute: "Not available" }, description: null, robots: { index: false, follow: false } };
+  if (brand.isWhiteLabel) return whiteLabelLayoutMetadata(brand, "Dashboard");
+  return { title: "Dashboard", robots: { index: false, follow: false } };
 }
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const early = await getBrand();
+  if (early.unavailable) return <SiteUnavailable host={early.domain} />;
   const { session, ctx } = await requireTenant();
   const [{ locale }, brand] = await Promise.all([getT(), getBrand()]);
   const shell = laravelEnabled("auth") ? await shellFromLaravel(ctx.organizationId) : await shellFromPrisma(session.user.id, ctx);
@@ -52,6 +55,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
             {!session.user.emailVerifiedAt && <VerifyEmailBanner email={session.user.email} />}
             {children}
           </DashboardShell>
+          {/* Our support chat: a reseller's customers talk to the reseller, not to us. */}
+          {!brand.isWhiteLabel && <SupportChat user={{ id: session.user.id, name: session.user.name, email: session.user.email }} />}
         </div>
       </TooltipProvider>
       </BrandProvider>

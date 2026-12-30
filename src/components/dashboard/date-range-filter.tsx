@@ -8,12 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { DatePicker } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/i18n/client";
 
 const PRESETS = [
-  { key: "today", label: "Today" },
-  { key: "7d", label: "7 days" },
-  { key: "30d", label: "30 days" },
-  { key: "90d", label: "90 days" },
+  { key: "today", label: "today" },
+  { key: "7d", label: "d7" },
+  { key: "30d", label: "d30" },
+  { key: "90d", label: "d90" },
 ];
 
 /** Date filter (Today / 7 / 30 / 90 days / Custom) that writes to the URL, so views are shareable. */
@@ -24,6 +25,7 @@ export function DateRangeFilter({ current, defaultKey = "30d" }: { current: stri
   const [from, setFrom] = useState(sp.get("from") ?? "");
   const [to, setTo] = useState(sp.get("to") ?? "");
   const [open, setOpen] = useState(false);
+  const r = useI18n().t.range;
 
   function go(params: Record<string, string | null>) {
     const next = new URLSearchParams(sp.toString());
@@ -36,7 +38,7 @@ export function DateRangeFilter({ current, defaultKey = "30d" }: { current: stri
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Date range">
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label={r.dateRange}>
       <div className="inline-flex rounded-md border border-border bg-card p-0.5 shadow-xs">
         {PRESETS.map((p) => {
           const active = (current || defaultKey) === p.key;
@@ -48,7 +50,7 @@ export function DateRangeFilter({ current, defaultKey = "30d" }: { current: stri
               onClick={() => go({ range: p.key, from: null, to: null })}
               className={cn("h-7 rounded-[6px] px-2.5 text-[13px] font-medium transition-colors", active ? "bg-primary-soft text-primary" : "text-muted-foreground hover:text-foreground")}
             >
-              {p.label}
+              {r[p.label as keyof typeof r]}
             </button>
           );
         })}
@@ -56,7 +58,7 @@ export function DateRangeFilter({ current, defaultKey = "30d" }: { current: stri
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button variant={current === "custom" ? "subtle" : "secondary"} size="sm" aria-pressed={current === "custom"}>
-            <CalendarRange /> Custom
+            <CalendarRange /> {r.custom}
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-72 p-4">
@@ -70,14 +72,14 @@ export function DateRangeFilter({ current, defaultKey = "30d" }: { current: stri
               }
             }}
           >
-            <Field label="From">
+            <Field label={r.from}>
               <DatePicker withTime={false} value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} required />
             </Field>
-            <Field label="To">
+            <Field label={r.to}>
               <DatePicker withTime={false} value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} required />
             </Field>
             <Button type="submit" size="sm" className="w-full" disabled={!from || !to || from > to}>
-              Apply
+              {r.apply}
             </Button>
           </form>
         </PopoverContent>

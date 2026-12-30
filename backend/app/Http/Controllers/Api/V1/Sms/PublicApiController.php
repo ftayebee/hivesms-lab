@@ -116,13 +116,26 @@ class PublicApiController extends ApiController
     {
         $rows = SenderId::query()->where('organizationId', $this->tenant($request)->organizationId)->orderByDesc('isDefault')->orderBy('value')->get();
 
-        return $this->ok($rows->map(fn (SenderId $s) => [
+        $list = $rows->map(fn (SenderId $s) => [
             'sender_id' => $s->value,
             'type' => $s->type->value === 'MASKING' ? 'masking' : 'non_masking',
             'status' => strtolower($s->status->value),
             'default' => $s->isDefault && $s->status->value === 'APPROVED',
+            'shared' => false,
             'approved_at' => Dhaka::iso($s->approvedAt),
             'rejection_reason' => $s->status->value === 'REJECTED' ? $s->rejectionReason : null,
-        ])->values());
+        ])->values()->all();
+
+        // Without an approved default of their own, messages go out from the platform's shared
+        // number (SendService::resolveSender). List it so the API matches the Send SMS page.
+        $platform = (string) config('smsflow.sms.default_sender_id');
+        if ($platform !== '' && ! collect($list)->contains('default', true)) {
+            array_unshift($list, [
+                'sender_id' => $platform, 'type' => 'non_masking', 'status' => 'approved', 'default' => true,
+                'shared' => true, 'approved_at' => null, 'rejection_reason' => null,
+            ]);
+        }
+
+        return $this->ok($list);
     }
 }

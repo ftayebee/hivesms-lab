@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Payments;
 
 use App\Http\Controllers\Api\V1\ApiController;
+use App\Http\RequestContext;
 use App\Http\Requests\Billing\ManualReferenceRequest;
 use App\Http\Requests\Billing\TopUpRequest;
 use App\Http\Resources\PaymentResource;
@@ -56,7 +57,7 @@ class PaymentController extends ApiController
         $user = $this->session($request)->user;
         $r = $this->billing->createTopUp($this->tenant($request), $request->input('packageId'), $request->amount(), $request->input('provider'), [
             'name' => $user->name, 'email' => $user->email, 'phone' => $user->phone,
-        ]);
+        ], RequestContext::ip($request));
 
         return $this->ok(['payment' => (new PaymentResource($r['payment']->load('invoice:id,paymentId,number')))->resolve($request), 'checkout' => $r['checkout']], 201);
     }

@@ -13,7 +13,7 @@ class ImportContactsRequest extends ApiRequest
 {
     public function rules(): array
     {
-        $maxKb = (int) (config('smsflow.uploads.csv_max_bytes') / 1024);
+        $maxKb = (int) (config('smsflow.uploads.contacts_csv_max_bytes') / 1024);
 
         return [
             'file' => ['required', 'file', "max:{$maxKb}", 'extensions:csv,txt', 'mimetypes:text/csv,text/plain,application/csv,application/vnd.ms-excel,text/x-csv,application/octet-stream'],
@@ -27,7 +27,7 @@ class ImportContactsRequest extends ApiRequest
     {
         return [
             'file.required' => 'Choose a CSV file to import.',
-            'file.max' => 'The file is larger than 10 MB. Split it into smaller files.',
+            'file.max' => 'The file is larger than '.(int) (config('smsflow.uploads.contacts_csv_max_bytes') / 1048576).' MB. Split it into smaller files.',
             'file.extensions' => 'Upload a .csv file. To import from Excel, use File → Save As → CSV UTF-8.',
             'file.mimetypes' => 'This does not look like a text CSV file.',
         ];

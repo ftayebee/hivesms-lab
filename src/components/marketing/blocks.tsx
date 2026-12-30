@@ -98,7 +98,7 @@ export function PageHero({ eyebrow, title, description, primary, secondary, chil
 export function HeroImage({ src, alt }: { src: StaticImageData; alt: string }) {
   return (
     <div className="relative">
-      <div aria-hidden className="absolute -inset-6 -z-10 rounded-[2.5rem] bg-[radial-gradient(closest-side,rgba(34,211,166,0.3),rgba(79,108,255,0.2)_60%,transparent)] blur-2xl" />
+      <div aria-hidden className="absolute -inset-6 -z-10 rounded-[2.5rem] bg-[radial-gradient(closest-side,rgba(0,215,251,0.3),rgba(0,80,248,0.2)_60%,transparent)] blur-2xl" />
       <div className="overflow-hidden rounded-3xl border border-white/15 shadow-2xl">
         <Image src={src} alt={alt} priority sizes="(min-width: 1024px) 45vw, 100vw" className="aspect-[4/3] w-full object-cover" placeholder="blur" />
       </div>

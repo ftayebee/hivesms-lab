@@ -15,6 +15,9 @@ use Illuminate\Queue\InteractsWithQueue;
  * Launches a due SCHEDULED campaign (charge once, queue its messages), then sends small campaigns
  * immediately. The launch claims SCHEDULED → PROCESSING atomically, so retries and the scheduled
  * worker can never charge or queue a campaign twice. Unique per campaign while queued.
+ *
+ * Dispatch with start(): writing a large campaign takes minutes, so those run on the "imports" queue
+ * (one worker, see routes/console.php) and leave e-mails and other customers' messages alone.
  */
 class LaunchCampaignJob implements ShouldBeUnique, ShouldQueue
 {
@@ -27,11 +30,23 @@ class LaunchCampaignJob implements ShouldBeUnique, ShouldQueue
     /** @var list<int> */
     public array $backoff = [10, 60];
 
-    public int $timeout = 300;
+    public int $timeout = 900;
 
-    public int $uniqueFor = 600;
+    public int $uniqueFor = 1200;
+
+    private const LARGE = 2000;
 
     public function __construct(public readonly string $campaignId) {}
+
+    public static function isLarge(Campaign $campaign): bool
+    {
+        return $campaign->recipientCount > self::LARGE;
+    }
+
+    public static function start(Campaign $campaign): void
+    {
+        self::dispatch($campaign->id)->onQueue(self::isLarge($campaign) ? 'imports' : 'default');
+    }
 
     public function uniqueId(): string
     {

@@ -4,23 +4,22 @@ import { CheckCircle2 } from "lucide-react";
 import { Logo } from "@/components/shared/logo";
 import { BrandProvider } from "@/components/shared/brand-context";
 import { BrandStyle } from "@/components/shared/brand-style";
+import { SiteUnavailable } from "@/components/shared/site-unavailable";
 import { I18nProvider } from "@/i18n/client";
 import { getT } from "@/i18n/server";
 import { getBrand } from "@/lib/brand";
+import { whiteLabelLayoutMetadata } from "@/lib/seo-brand";
 
 export async function generateMetadata(): Promise<Metadata> {
   const brand = await getBrand();
   if (!brand.isWhiteLabel) return {};
-  return {
-    title: { default: brand.name, template: `%s | ${brand.name}` },
-    applicationName: brand.name,
-    icons: brand.logoUrl ? { icon: brand.logoUrl } : undefined,
-    robots: { index: false, follow: false },
-  };
+  if (brand.unavailable) return { title: { absolute: "Not available" }, description: null, robots: { index: false, follow: false } };
+  return whiteLabelLayoutMetadata(brand, brand.name);
 }
 
 export default async function AuthLayout({ children }: { children: React.ReactNode }) {
   const [{ locale }, brand] = await Promise.all([getT(), getBrand()]);
+  if (brand.unavailable) return <SiteUnavailable host={brand.domain} />;
   return (
     <I18nProvider locale={locale}>
       <BrandProvider brand={brand}>
@@ -76,7 +75,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
                   brand.isWhiteLabel ? "Prepaid BDT wallet" : "BDT wallet with VAT invoices",
                 ].map((t) => (
                   <li key={t} className="flex gap-3">
-                    <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#2cc7b8]" aria-hidden />
+                    <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#00d7fb]" aria-hidden />
                     {t}
                   </li>
                 ))}

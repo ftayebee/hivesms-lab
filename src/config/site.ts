@@ -2,14 +2,12 @@
  * Brand and business configuration.
  *
  * Everything that identifies the operating company lives here so the product can be rebranded
- * without touching components. Contact details are PLACEHOLDERS: replace them (or override at
- * runtime from Admin → Settings → Website content) before going live. Do not publish the
- * placeholder values as if they were real.
+ * without touching components. Admin → Settings → Website content can override the contact details.
  */
 export const siteConfig = {
   name: "SMSFLOW BD",
   shortName: "SMSFLOW BD",
-  legalName: "SMSFLOW BD (operating company name - configure)",
+  legalName: "SMSFLOW BD",
   tagline: "SMS infrastructure for businesses in Bangladesh",
   description:
     "Send bulk, transactional and promotional SMS in Bangladesh through a campaign dashboard or a REST API, with delivery reports, BDT billing and team controls.",
@@ -18,14 +16,14 @@ export const siteConfig = {
   currency: "BDT",
   timezone: "Asia/Dhaka",
   country: "BD",
-  // Placeholder contact details. These are intentionally not real.
+  // Public contact details. Admin → Settings → Website content can override them at runtime.
   contact: {
-    email: "hello@example.com",
-    supportEmail: "support@example.com",
-    salesEmail: "sales@example.com",
-    abuseEmail: "abuse@example.com",
-    phone: "+880 1XXX-XXXXXX",
-    address: "Company address, Dhaka, Bangladesh (configure)",
+    email: "support@smsflow.bd",
+    supportEmail: "support@smsflow.bd",
+    salesEmail: "support@smsflow.bd",
+    abuseEmail: "support@smsflow.bd",
+    phone: "" as string,
+    address: "Dhaka, Bangladesh",
     hours: "Sunday to Thursday, 10:00 to 18:00 (Asia/Dhaka)",
   },
   social: {

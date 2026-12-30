@@ -12,23 +12,27 @@ export function SiteFooter({ contact = siteConfig.contact }: { contact?: typeof 
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid gap-12 pb-14 pt-16 lg:grid-cols-[1.3fr_2fr]">
           <div className="max-w-sm">
-            <Logo />
+            <Logo tone="dark" />
             <p className="mt-4 text-sm leading-relaxed text-white/70">{siteConfig.description}</p>
             <address className="mt-6 space-y-2.5 text-sm not-italic text-white/80">
-              <p className="flex items-start gap-2.5">
-                <MapPin className="mt-0.5 size-4 shrink-0 text-[var(--mk-teal)]" aria-hidden />
-                {contact.address}
-              </p>
+              {contact.address && (
+                <p className="flex items-start gap-2.5">
+                  <MapPin className="mt-0.5 size-4 shrink-0 text-[var(--mk-teal)]" aria-hidden />
+                  {contact.address}
+                </p>
+              )}
               <p className="flex items-center gap-2.5">
                 <Mail className="size-4 shrink-0 text-[var(--mk-teal)]" aria-hidden />
                 <a className="hover:text-white" href={`mailto:${contact.email}`}>
                   {contact.email}
                 </a>
               </p>
-              <p className="flex items-center gap-2.5">
-                <Phone className="size-4 shrink-0 text-[var(--mk-teal)]" aria-hidden />
-                {contact.phone}
-              </p>
+              {contact.phone && (
+                <p className="flex items-center gap-2.5">
+                  <Phone className="size-4 shrink-0 text-[var(--mk-teal)]" aria-hidden />
+                  {contact.phone}
+                </p>
+              )}
             </address>
           </div>
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">

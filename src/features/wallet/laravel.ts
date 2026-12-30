@@ -33,7 +33,7 @@ interface LaravelPackage {
 }
 
 interface LaravelMethods {
-  providers: Array<{ key: string; name: string; description: string; verified: boolean }>;
+  providers: Array<{ key: string; name: string; description: string; verified: boolean; type?: string; sandbox?: boolean }>;
   packages: LaravelPackage[];
   policy: { vatRatePercent: number; minimumTopUp: number; maximumTopUp: number; balanceValidityMonths: number | null };
 }

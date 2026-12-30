@@ -59,6 +59,28 @@ class SenderId extends BaseModel
         return $this->belongsTo(Organization::class, 'organizationId');
     }
 
+    /**
+     * A reseller's sender ID that stops being approved (suspended, rejected, unassigned from the
+     * catalog) is suspended for every customer it was shared with, whichever path changed it.
+     */
+    protected static function booted(): void
+    {
+        static::updated(function (SenderId $s) {
+            if (! $s->wasChanged('status') || $s->status->value === 'APPROVED' || $s->getOriginal('status')?->value !== 'APPROVED') {
+                return;
+            }
+            $shared = static::query()->where('sharedFromId', $s->id)->where('status', 'APPROVED')->get();
+            foreach ($shared as $child) {
+                $child->forceFill(['status' => 'SUSPENDED', 'isDefault' => false, 'rejectionReason' => 'No longer available from your provider', 'reviewedAt' => now()])->save();
+            }
+        });
+    }
+
+    public function sharedFrom(): BelongsTo
+    {
+        return $this->belongsTo(SenderId::class, 'sharedFromId');
+    }
+
     public function campaigns(): HasMany
     {
         return $this->hasMany(Campaign::class, 'senderIdId');

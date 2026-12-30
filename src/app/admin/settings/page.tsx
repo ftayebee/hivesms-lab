@@ -72,6 +72,19 @@ export default async function AdminSettingsPage() {
               <Field label="Webhook signing secret" labelAction={<SecretState set={secrets["sms.provider.webhookSecret"]} />} hint="Used to verify delivery-report webhooks.">
                 <Input name="webhookSecret" type="password" autoComplete="off" />
               </Field>
+              <div className="rounded-md border border-border bg-muted/40 p-3 text-xs text-muted-foreground sm:col-span-2">
+                <p className="font-medium text-foreground">Automas delivery reports</p>
+                <p className="mt-1">
+                  In the Automas panel, open Developer Options → DLR Push Conf and enter these two URLs, with your webhook signing secret in place of SECRET. Until both are set,
+                  messages stay at “Accepted by provider”.
+                </p>
+                <p className="mt-2">
+                  Success URL: <code className="break-all font-mono text-foreground">{`${siteConfig.apiBaseUrl}/webhooks/sms/automas?token=SECRET&result=delivered`}</code>
+                </p>
+                <p className="mt-1">
+                  Fail URL: <code className="break-all font-mono text-foreground">{`${siteConfig.apiBaseUrl}/webhooks/sms/automas?token=SECRET&result=failed`}</code>
+                </p>
+              </div>
               <div className="self-end pb-2">
                 <Check name="clearSecrets" label="Clear all stored provider secrets" checked={false} />
               </div>

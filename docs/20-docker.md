@@ -36,7 +36,7 @@ encrypted settings.
 On an Ubuntu/Debian VPS whose domain (or subdomain) already points at it, as root:
 
 ```bash
-git clone https://github.com/ftayebee/hivesms-lab.git /opt/mzsms && cd /opt/mzsms
+git clone https://github.com/ftayebee/hivesms-lab.git /opt/smsflow && cd /opt/smsflow
 sh docker/vps-deploy.sh sms.example.com
 ```
 

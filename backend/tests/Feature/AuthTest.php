@@ -137,6 +137,22 @@ class AuthTest extends TestCase
         $this->postJson('/api/v1/auth/reset-password', ['token' => $token, 'password' => 'Another2026xx', 'confirmPassword' => 'Another2026xx'])->assertStatus(400)->assertJsonPath('error.code', 'INVALID_REQUEST');
     }
 
+    public function test_a_password_reset_lets_a_throttled_account_sign_in_again(): void
+    {
+        Mail::fake();
+        $t = $this->tenant();
+        for ($i = 0; $i < 11; $i++) {
+            $this->postJson('/api/v1/auth/login', ['identifier' => $t['user']->email, 'password' => 'Wrong-pass-1']);
+        }
+        $this->postJson('/api/v1/auth/login', ['identifier' => $t['user']->email, 'password' => UserFactory::PASSWORD])->assertStatus(429);
+
+        $this->postJson('/api/v1/auth/forgot-password', ['email' => $t['user']->email])->assertStatus(202);
+        $token = Crypto::randomToken(32);
+        VerificationToken::query()->where('userId', $t['user']->id)->where('type', 'PASSWORD_RESET')->update(['tokenHash' => Crypto::sha256($token)]);
+        $this->postJson('/api/v1/auth/password/reset', ['token' => $token, 'password' => 'NewSecret2026x', 'confirmPassword' => 'NewSecret2026x'])->assertOk();
+        $this->postJson('/api/v1/auth/login', ['identifier' => $t['user']->email, 'password' => 'NewSecret2026x'])->assertOk();
+    }
+
     public function test_email_verification_token(): void
     {
         $user = User::factory()->unverified()->create();

@@ -543,7 +543,8 @@ rate-limit overrides, `PAYMENT_*`.
 10. Logs: `storage/logs/laravel-YYYY-MM-DD.log` (`LOG_STACK=daily`, `LOG_LEVEL=warning`); every
     line of a request carries `requestId`. Passwords, tokens, keys and message bodies are never logged.
 
-On a VPS: run `php artisan queue:work --tries=3 --max-time=3600` under Supervisor/systemd and set
+On a VPS: run `php artisan queue:work --tries=3 --max-time=3600` under Supervisor/systemd, plus exactly one
+`php artisan queue:work --queue=imports --tries=1` for contact imports, and set
 `QUEUE_WORKER_VIA_SCHEDULER=false`; Redis can replace the database cache/queue.
 
 ## 9. Verification (2026-10-07)

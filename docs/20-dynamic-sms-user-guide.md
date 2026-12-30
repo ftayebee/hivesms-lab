@@ -13,7 +13,7 @@ values of their own row. It lives in the sidebar under **Send SMS → Dynamic SM
 - Save as **CSV UTF-8** (Excel: *File → Save As → CSV UTF-8 (Comma delimited)*). UTF-8 with or
   without BOM is accepted; other encodings are refused so Bangla text is never garbled.
 - Comma, semicolon or tab separators are detected from the header row.
-- Limits: 10 MB and 50,000 rows by default (the operator can change the row limit).
+- Limits: 50 MB and 200,000 rows by default (the operator can change the row limit).
 - Empty rows are ignored and counted. A row with more cells than headers is *malformed* and skipped.
 
 Download the template from the page (**Download template**):

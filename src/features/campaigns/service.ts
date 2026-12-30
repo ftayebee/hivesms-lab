@@ -240,6 +240,13 @@ export async function cancelQueuedMessages(campaignId: string, limit: number) {
   return db.message.count({ where: { campaignId, status: "QUEUED" } });
 }
 
+/** New draft addressed only to the numbers whose messages failed (Laravel backend only). */
+export async function resendFailedCampaign(ctx: TenantContext, id: string) {
+  requirePermission(ctx, "campaigns:write");
+  if (!laravelEnabled("campaigns")) throw new AppError("CONFLICT", "Resending to failed numbers is not available on this server.");
+  return viaLaravel.duplicate(id, true);
+}
+
 export async function duplicateCampaign(ctx: TenantContext, id: string) {
   requirePermission(ctx, "campaigns:write");
   if (laravelEnabled("campaigns")) return viaLaravel.duplicate(id);

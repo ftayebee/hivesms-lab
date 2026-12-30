@@ -38,7 +38,7 @@ export default async function InvoicePage({ params }: PageProps<"/dashboard/wall
       <div className="print:hidden">
         <PageHeader back={{ href: "/dashboard/wallet", label: "Wallet" }} title={`Invoice ${inv.number}`} actions={<PrintButton />} />
       </div>
-      <article className="mx-auto max-w-3xl rounded-lg border border-border bg-card p-8 shadow-sm print:border-0 print:p-0 print:shadow-none" aria-label={`Invoice ${inv.number}`}>
+      <article data-slot="card" className="mx-auto max-w-3xl rounded-lg border border-border bg-card p-8 shadow-sm print:border-0 print:p-0 print:shadow-none" aria-label={`Invoice ${inv.number}`}>
         <header className="flex flex-col justify-between gap-6 sm:flex-row">
           <div>
             <Logo />

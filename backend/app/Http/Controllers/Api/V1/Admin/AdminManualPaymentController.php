@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Api\V1\ApiController;
 use App\Http\Controllers\Api\V1\SenderIds\SenderIdController;
+use App\Enums\PaymentMethodType;
+use App\Services\Payment\Gateways\GatewayCatalog;
 use App\Services\Payment\ManualTopUpService;
 use App\Services\Payment\PaymentMethodService;
 use App\Services\Platform\AuditLogger;
@@ -21,6 +23,14 @@ class AdminManualPaymentController extends ApiController
 
     // ─── Payment methods ───
 
+    /** GET /admin/payment-methods/catalog: every method type and the fields it needs. */
+    public function catalog(): JsonResponse
+    {
+        $ip = (string) (config('smsflow.payments.server_ip') ?: gethostbyname((string) parse_url((string) config('smsflow.frontend_url'), PHP_URL_HOST)));
+
+        return $this->ok(GatewayCatalog::forClient((string) config('smsflow.frontend_url'), $ip));
+    }
+
     public function methods(): JsonResponse
     {
         return $this->ok($this->methods->all()->map(fn ($m) => PaymentMethodService::adminShape($m))->values());
@@ -30,9 +40,10 @@ class AdminManualPaymentController extends ApiController
     private function methodInput(Request $request): array
     {
         return $request->validate([
-            'type' => ['required', 'in:BKASH,NAGAD,ROCKET,BANK,OTHER'],
+            'type' => ['required', 'in:'.implode(',', PaymentMethodType::values())],
             'displayName' => ['required', 'string', 'min:2', 'max:120'],
-            'accountNumber' => ['required', 'string', 'min:4', 'max:64', 'regex:/^[A-Za-z0-9 \-\/]+$/'],
+            // Per-type required fields and formats are checked against GatewayCatalog by the service.
+            'accountNumber' => ['nullable', 'string', 'max:64'],
             'accountName' => ['nullable', 'string', 'max:120'],
             'accountType' => ['nullable', 'in:personal,merchant,agent,current,savings,other'],
             'bankName' => ['nullable', 'string', 'max:120'],
@@ -45,6 +56,9 @@ class AdminManualPaymentController extends ApiController
             'requireSenderNumber' => ['nullable', 'boolean'],
             'active' => ['nullable', 'boolean'],
             'sortOrder' => ['nullable', 'integer', 'min:0', 'max:10000'],
+            'config' => ['nullable', 'array', 'max:20'],
+            'config.*' => ['nullable', 'string', 'max:6000'],
+            'sandbox' => ['nullable', 'boolean'],
             'currentPassword' => ['nullable', 'string', 'max:200'],
         ]);
     }

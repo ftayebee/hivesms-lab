@@ -1,4 +1,33 @@
-{$SITE_DOMAIN} {
+# HTTPS for the panel (docker-compose.yml, --profile tls).
+#
+# SITE_DOMAIN gets its certificate up front, and www.SITE_DOMAIN redirects to it. Any other host
+# that reaches this server is a reseller's white-label domain: Caddy fetches its certificate on the
+# first visit, but only after the API confirms the domain belongs to an approved white label.
+{
+	on_demand_tls {
+		ask http://api/api/v1/internal/tls-allowed
+	}
+}
+
+(panel) {
 	encode gzip
+	request_body {
+		max_size 16MB
+	}
 	reverse_proxy web:3000
+}
+
+{$SITE_DOMAIN} {
+	import panel
+}
+
+www.{$SITE_DOMAIN} {
+	redir https://{$SITE_DOMAIN}{uri} permanent
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	import panel
 }

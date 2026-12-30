@@ -175,94 +175,17 @@ class CampaignRunner
                 }
             }
 
-            $dynamic = $campaign->kind?->value === 'DYNAMIC';
-            // Dynamic campaigns: every row rendered on its own from the stored CSV, with its own
-            // (approved) sender and price; nothing is shared between rows.
-            $members = $dynamic
-                ? app(DynamicSmsService::class)->materialize($campaign)
-                : $this->resolveAudience($org->id, (array) $campaign->audience, $campaign->smsType->value);
-            $limit = $dynamic ? $this->settings->campaignProcessing()['maxDynamicRows'] : $policy['maxCampaignRecipients'];
-            if (count($members) > $limit) {
-                throw new AppException(ErrorCode::VALIDATION_ERROR, 'Campaigns are limited to '.number_format($limit).' recipients.');
+            $counts = DB::transaction(fn () => $this->queueMessages($campaign, $org, $policy, $now));
+            if ($counts === null) {
+                return ['launched' => false]; // cancelled meanwhile: nothing was charged or queued
             }
-            $rate = SmsCostCalculator::rateFor($this->pricing->planFor($org->id), $campaign->smsType->value, $campaign->senderType->value);
-            $optOut = $campaign->smsType->value === 'PROMOTIONAL' && $policy['appendOptOutText'] ? "\n".$policy['promotionalOptOutText'] : '';
-
-            $recipientRows = [];
-            $messageRows = [];
-            $total = '0';
-            foreach ($members as $m) {
-                if ($m['status'] !== 'INCLUDED') {
-                    $recipientRows[] = $this->recipientRow($campaignId, $m, $m['status'], null, $now);
-
-                    continue;
-                }
-                if ($dynamic) {
-                    // Already rendered (incl. opt-out text), segmented and priced per row by DynamicSmsService.
-                    $body = $m['body'];
-                    $seg = ['segments' => $m['segments'], 'encoding' => $m['encoding'], 'exceedsMax' => false];
-                    $rowRate = $m['rate'];
-                    $sender = $m['sender'];
-                } else {
-                    $body = MessageSegmentCalculator::renderTemplate($campaign->message, $m['variables']).$optOut;
-                    $seg = MessageSegmentCalculator::calculate($body, $policy['segmentation']);
-                    $rowRate = $rate;
-                    $sender = ['value' => $campaign->senderValue, 'type' => $campaign->senderType->value];
-                }
-                if ($seg['exceedsMax'] || trim($body) === '') {
-                    $recipientRows[] = $this->recipientRow($campaignId, $m, 'SKIPPED_INVALID', null, $now);
-
-                    continue;
-                }
-                $cost = SmsCostCalculator::messageCost($seg['segments'], 1, $rowRate);
-                $messageId = (string) Str::uuid();
-                $messageRows[] = [
-                    'id' => $messageId, 'organizationId' => $org->id, 'campaignId' => $campaignId, 'apiKeyId' => null, 'source' => 'CAMPAIGN',
-                    'to' => $m['phone'], 'operator' => Phone::operator($m['phone']), 'senderValue' => $sender['value'],
-                    'senderType' => $sender['type'], 'smsType' => $campaign->smsType->value, 'body' => $body,
-                    'encoding' => $seg['encoding'], 'segments' => $seg['segments'], 'unitPrice' => $rowRate, 'cost' => $cost,
-                    'status' => 'QUEUED', 'attempts' => 0, 'nextAttemptAt' => $now, 'queuedAt' => $now, 'createdAt' => $now, 'updatedAt' => $now,
-                ];
-                $recipientRows[] = $this->recipientRow($campaignId, $m, 'INCLUDED', $messageId, $now);
-                $total = Money::add($total, $cost);
-            }
-            if (! $messageRows) {
-                throw new AppException(ErrorCode::VALIDATION_ERROR, 'No eligible recipients (all were invalid, blocked or opted out).');
-            }
-
-            DB::transaction(function () use ($org, $campaign, $campaignId, &$messageRows, $recipientRows, $total) {
-                $this->wallet->lock($org->id);
-                $this->compliance->assertWithinSendingLimits($org->id, count($messageRows));
-                $this->wallet->debit([
-                    'organizationId' => $org->id,
-                    'amount' => $total,
-                    'reason' => 'SMS_CHARGE',
-                    'description' => "Campaign \"{$campaign->name}\" (".count($messageRows).' recipients)',
-                    'referenceType' => 'campaign',
-                    'referenceId' => $campaignId,
-                    'createdById' => $campaign->createdById,
-                ]);
-                app(ResellerBilling::class)->charge($org->id, $messageRows, 'campaign', $campaignId, "campaign \"{$campaign->name}\" (".count($messageRows).' SMS)', $campaign->createdById);
-                foreach (array_chunk($messageRows, 1000) as $chunk) {
-                    DB::table('messages')->insert($chunk);
-                }
-                foreach (array_chunk($recipientRows, 1000) as $chunk) {
-                    DB::table('campaign_recipients')->insertOrIgnore($chunk);
-                }
-                Campaign::query()->whereKey($campaignId)->update([
-                    'recipientCount' => count($recipientRows),
-                    'skippedCount' => count($recipientRows) - count($messageRows),
-                    'queuedCount' => count($messageRows),
-                    'actualCost' => $total,
-                ]);
-            });
             $this->audit->log('campaign.launch', ['type' => 'SYSTEM'], $org->id, 'campaign', $campaignId, [
-                'recipients' => count($messageRows), 'skipped' => count($recipientRows) - count($messageRows), 'cost' => Money::round($total, 2),
+                'recipients' => $counts['messages'], 'skipped' => $counts['skipped'], 'cost' => Money::round($counts['cost'], 2),
             ]);
             $this->lowBalance->check($org->id);
-            $this->notifications->notify($org->id, 'campaign.lifecycle', "Campaign \"{$campaign->name}\" started", count($messageRows).' messages queued; they are sent in batches of '.max(1, (int) $campaign->batchSize).'.', "/dashboard/campaigns/{$campaignId}");
+            $this->notifications->notify($org->id, 'campaign.lifecycle', "Campaign \"{$campaign->name}\" started", $counts['messages'].' messages queued; they are sent in batches of '.max(1, (int) $campaign->batchSize).'.', "/dashboard/campaigns/{$campaignId}");
 
-            return ['launched' => true, 'messages' => count($messageRows)];
+            return ['launched' => true, 'messages' => $counts['messages']];
         } catch (Throwable $e) {
             $reason = $e instanceof AppException ? $e->getMessage() : 'Unexpected error while launching the campaign.';
             if (! $e instanceof AppException) {
@@ -275,10 +198,130 @@ class CampaignRunner
         }
     }
 
+    /**
+     * Writes the messages and recipients of a claimed campaign, a chunk at a time, and charges for
+     * them. Runs inside the launch transaction, so nothing is visible, sent or charged until all of
+     * it succeeded. The wallet is locked only at the end: writing a large campaign takes a while and
+     * must not block the organization's other sends.
+     *
+     * @return array{messages: int, skipped: int, cost: string}|null null = the campaign was cancelled meanwhile
+     */
+    private function queueMessages(Campaign $campaign, Organization $org, array $policy, string $now): ?array
+    {
+        $status = Campaign::query()->whereKey($campaign->id)->lockForUpdate()->value('status');
+        if (! in_array($status?->value, ['PROCESSING', 'PAUSED'], true)) {
+            return null;
+        }
+        $billing = app(ResellerBilling::class);
+        $messages = $skipped = 0;
+        $total = $wholesale = '0';
+        $write = function (array $members) use ($campaign, $org, $policy, $now, $billing, &$messages, &$skipped, &$total, &$wholesale) {
+            ['messages' => $messageRows, 'recipients' => $recipientRows, 'cost' => $cost] = $this->buildRows($campaign, $org, $policy, $members, $now);
+            $wholesale = Money::add($wholesale, $billing->price($org->id, $messageRows));
+            $total = Money::add($total, $cost);
+            $messages += count($messageRows);
+            $skipped += count($recipientRows) - count($messageRows);
+            if ($messageRows) {
+                DB::table('messages')->insert($messageRows);
+            }
+            DB::table('campaign_recipients')->insertOrIgnore($recipientRows);
+        };
+
+        if ($campaign->kind?->value === 'DYNAMIC') {
+            // Every row rendered on its own from the stored CSV, with its own (approved) sender and price.
+            app(DynamicSmsService::class)->materialize($campaign, $write);
+        } else {
+            $members = $this->resolveAudience($org->id, (array) $campaign->audience, $campaign->smsType->value);
+            if (count($members) > $policy['maxCampaignRecipients']) {
+                throw new AppException(ErrorCode::VALIDATION_ERROR, 'Campaigns are limited to '.number_format($policy['maxCampaignRecipients']).' recipients.');
+            }
+            foreach (array_chunk($members, 1000) as $chunk) {
+                $write($chunk);
+            }
+        }
+        if ($messages === 0) {
+            throw new AppException(ErrorCode::VALIDATION_ERROR, 'No eligible recipients (all were invalid, blocked or opted out).');
+        }
+
+        $this->wallet->lock($org->id);
+        $this->compliance->assertWithinSendingLimits($org->id, $messages, alreadyWritten: $messages);
+        $this->wallet->debit([
+            'organizationId' => $org->id,
+            'amount' => $total,
+            'reason' => 'SMS_CHARGE',
+            'description' => "Campaign \"{$campaign->name}\" ({$messages} recipients)",
+            'referenceType' => 'campaign',
+            'referenceId' => $campaign->id,
+            'createdById' => $campaign->createdById,
+        ]);
+        $billing->debit($org->id, $wholesale, 'campaign', $campaign->id, "campaign \"{$campaign->name}\" ({$messages} SMS)", $campaign->createdById);
+        Campaign::query()->whereKey($campaign->id)->update([
+            'recipientCount' => $messages + $skipped,
+            'skippedCount' => $skipped,
+            'queuedCount' => $messages,
+            'actualCost' => $total,
+        ]);
+
+        return ['messages' => $messages, 'skipped' => $skipped, 'cost' => $total];
+    }
+
+    /**
+     * Rows to insert for some members of the campaign, and what the messages cost.
+     *
+     * @return array{messages: list<array<string, mixed>>, recipients: list<array<string, mixed>>, cost: string}
+     */
+    private function buildRows(Campaign $campaign, Organization $org, array $policy, array $members, string $now): array
+    {
+        $dynamic = $campaign->kind?->value === 'DYNAMIC';
+        $rate = $dynamic ? '0' : SmsCostCalculator::rateFor($this->pricing->planFor($org->id), $campaign->smsType->value, $campaign->senderType->value);
+        $optOut = $campaign->smsType->value === 'PROMOTIONAL' && $policy['appendOptOutText'] ? "\n".$policy['promotionalOptOutText'] : '';
+        $recipientRows = [];
+        $messageRows = [];
+        $total = '0';
+        foreach ($members as $m) {
+            if ($m['status'] !== 'INCLUDED') {
+                $recipientRows[] = $this->recipientRow($campaign->id, $m, $m['status'], null, $now);
+
+                continue;
+            }
+            if ($dynamic) {
+                // Already rendered (incl. opt-out text), segmented and priced per row by DynamicSmsService.
+                $body = $m['body'];
+                $seg = ['segments' => $m['segments'], 'encoding' => $m['encoding'], 'exceedsMax' => false];
+                $rowRate = $m['rate'];
+                $sender = $m['sender'];
+            } else {
+                $body = MessageSegmentCalculator::renderTemplate($campaign->message, $m['variables']).$optOut;
+                $seg = MessageSegmentCalculator::calculate($body, $policy['segmentation']);
+                $rowRate = $rate;
+                $sender = ['value' => $campaign->senderValue, 'type' => $campaign->senderType->value];
+            }
+            if ($seg['exceedsMax'] || trim($body) === '') {
+                $recipientRows[] = $this->recipientRow($campaign->id, $m, 'SKIPPED_INVALID', null, $now);
+
+                continue;
+            }
+            $cost = SmsCostCalculator::messageCost($seg['segments'], 1, $rowRate);
+            // Time-ordered ids: messages go out in the order of the list, and inserts stay fast.
+            $messageId = (string) Str::uuid7();
+            $messageRows[] = [
+                'id' => $messageId, 'organizationId' => $org->id, 'campaignId' => $campaign->id, 'apiKeyId' => null, 'source' => 'CAMPAIGN',
+                'to' => $m['phone'], 'operator' => Phone::operator($m['phone']), 'senderValue' => $sender['value'],
+                'senderType' => $sender['type'], 'smsType' => $campaign->smsType->value, 'body' => $body,
+                'encoding' => $seg['encoding'], 'segments' => $seg['segments'], 'unitPrice' => $rowRate, 'cost' => $cost,
+                'status' => 'QUEUED', 'attempts' => 0, 'nextAttemptAt' => $now, 'queuedAt' => $now, 'createdAt' => $now, 'updatedAt' => $now,
+            ];
+            $recipientRows[] = $this->recipientRow($campaign->id, $m, 'INCLUDED', $messageId, $now);
+            $total = Money::add($total, $cost);
+        }
+
+        return ['messages' => $messageRows, 'recipients' => $recipientRows, 'cost' => $total];
+    }
+
     private function recipientRow(string $campaignId, array $m, string $status, ?string $messageId, string $now): array
     {
         return [
-            'id' => (string) Str::uuid(),
+            'id' => (string) Str::uuid7(),
             'campaignId' => $campaignId,
             'contactId' => $m['contactId'],
             'phone' => $m['phone'],
@@ -310,6 +353,11 @@ class CampaignRunner
             if (Message::query()->where('campaignId', $id)->where('status', 'QUEUED')->exists()) {
                 continue;
             }
+            if (! Message::query()->where('campaignId', $id)->exists()) {
+                $this->failInterruptedLaunch($id); // or still launching: its messages appear when the launch commits
+
+                continue;
+            }
             $done = Campaign::query()->whereKey($id)->where('status', 'PROCESSING')->update(['status' => 'COMPLETED', 'completedAt' => now()->format('Y-m-d H:i:s.v')]);
             if (! $done) {
                 continue;
@@ -327,7 +375,7 @@ class CampaignRunner
                 "Campaign \"{$c->name}\" completed",
                 "{$c->submittedCount} sent, {$c->deliveredCount} delivered so far, {$c->failedCount} failed.",
                 "/dashboard/campaigns/{$c->id}",
-                email: fn () => EmailTemplates::campaignCompleted(['name' => $c->name, 'recipients' => $c->recipientCount, 'delivered' => $c->deliveredCount, 'failed' => $c->failedCount, 'cost' => $cost, 'campaignId' => $c->id]),
+                email: fn () => EmailTemplates::campaignCompleted(['name' => $c->name, 'recipients' => max(0, (int) $c->recipientCount - (int) $c->skippedCount), 'skipped' => (int) $c->skippedCount, 'delivered' => $c->deliveredCount, 'failed' => $c->failedCount, 'cost' => $cost, 'campaignId' => $c->id]),
             );
             // Runs once per campaign (guarded by the PROCESSING → COMPLETED transition above).
             if ($c->failedCount > 0 || $c->unknownCount > 0) {
@@ -340,5 +388,29 @@ class CampaignRunner
         }
 
         return $completed;
+    }
+
+    /**
+     * A launch whose process died (server restart, out of memory) leaves the campaign PROCESSING with
+     * no messages; its transaction was rolled back. A running launch holds the row lock, so it is
+     * never mistaken for one, however long it takes.
+     */
+    private function failInterruptedLaunch(string $campaignId): void
+    {
+        $reason = 'The start was interrupted. Nothing was charged or sent; you can retry.';
+        $failed = DB::transaction(function () use ($campaignId, $reason) {
+            $c = Campaign::query()->whereKey($campaignId)->where('status', 'PROCESSING')->where('startedAt', '<', now()->subMinutes(15)->format('Y-m-d H:i:s.v'))
+                ->lock('for update skip locked')->first();
+            if (! $c || Message::query()->where('campaignId', $campaignId)->exists()) {
+                return null;
+            }
+            Campaign::query()->whereKey($campaignId)->update(['status' => 'FAILED', 'failureReason' => $reason, 'completedAt' => now()->format('Y-m-d H:i:s.v')]);
+
+            return $c;
+        });
+        if ($failed) {
+            Log::error('campaign launch was interrupted', ['campaignId' => $campaignId]);
+            $this->notifications->notify($failed->organizationId, 'campaign.failed', "Campaign \"{$failed->name}\" could not start", $reason, "/dashboard/campaigns/{$campaignId}");
+        }
     }
 }

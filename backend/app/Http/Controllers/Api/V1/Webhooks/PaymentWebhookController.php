@@ -18,11 +18,17 @@ class PaymentWebhookController extends Controller
 {
     public function __construct(private readonly PaymentCallbackService $callbacks) {}
 
+    /** Raw body and the signature headers signed webhooks need (Stripe). @return array{body: string, headers: array<string, string>} */
+    private static function context(Request $request): array
+    {
+        return ['body' => (string) $request->getContent(), 'headers' => array_filter(['stripe-signature' => (string) $request->header('stripe-signature', '')])];
+    }
+
     /** POST /api/v1/webhooks/payments/{provider}: server-to-server IPN. */
     public function ipn(Request $request, string $provider): JsonResponse
     {
         try {
-            $r = $this->callbacks->process($provider, $request->query->all(), $request->request->all());
+            $r = $this->callbacks->process($provider, $request->query->all(), $request->request->all(), self::context($request));
 
             return response()->json(['received' => true, 'outcome' => $r['outcome']]);
         } catch (Throwable $e) {
@@ -38,7 +44,7 @@ class PaymentWebhookController extends Controller
         $base = config('smsflow.frontend_url');
         try {
             $form = $request->isMethod('post') ? $request->request->all() : [];
-            $r = $this->callbacks->process($provider, $request->query->all(), $form);
+            $r = $this->callbacks->process($provider, $request->query->all(), $form, self::context($request));
             if ($r['paymentId']) {
                 return redirect()->away("{$base}/dashboard/wallet/payments/{$r['paymentId']}".($r['outcome'] === 'succeeded' ? '' : '?result=not_completed'), 303);
             }

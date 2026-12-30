@@ -52,6 +52,9 @@ use Illuminate\Support\Str;
  *                approvals and opt-outs may have changed), then charges once and queues messages.
  *                The rendered text is stored in messages.body, the row's values in
  *                campaign_recipients.variables and the template in campaigns.message.
+ *
+ * Files hold up to 200,000 rows, so they are always read as a stream (DynamicCsvFile) and handled a
+ * chunk at a time; no step may collect all rows.
  */
 class DynamicSmsService
 {
@@ -59,7 +62,8 @@ class DynamicSmsService
 
     private const UPLOAD_TTL_HOURS = 24;
 
-    private const MAX_HEADERS = 50;
+    /** Rows evaluated together and handed to the caller at once. */
+    private const CHUNK = 1000;
 
     private const MAX_VALUE_CHARS = 500;
 
@@ -97,22 +101,23 @@ class DynamicSmsService
         if ($size === 0) {
             throw new AppException(ErrorCode::VALIDATION_ERROR, 'The file is empty.', ['field' => 'file']);
         }
-        if ($size > (int) config('smsflow.uploads.csv_max_bytes')) {
-            throw new AppException(ErrorCode::VALIDATION_ERROR, 'CSV files must be at most '.(int) (config('smsflow.uploads.csv_max_bytes') / 1048576).' MB.', ['field' => 'file']);
+        $maxBytes = (int) config('smsflow.uploads.dynamic_csv_max_bytes');
+        if ($size > $maxBytes) {
+            throw new AppException(ErrorCode::VALIDATION_ERROR, 'CSV files must be at most '.(int) ($maxBytes / 1048576).' MB.', ['field' => 'file']);
         }
-        $raw = (string) file_get_contents($file->getRealPath());
-        if (str_contains($raw, "\0")) {
-            throw new AppException(ErrorCode::VALIDATION_ERROR, 'This is not a text CSV file. Save the sheet as "CSV UTF-8" and upload that.', ['field' => 'file']);
-        }
-        $raw = preg_replace('/^\xEF\xBB\xBF/', '', $raw) ?? $raw; // UTF-8 BOM
-        if (! mb_check_encoding($raw, 'UTF-8')) {
-            throw new AppException(ErrorCode::VALIDATION_ERROR, 'The file is not UTF-8. In Excel choose "CSV UTF-8 (Comma delimited)" so Bangla text survives.', ['field' => 'file']);
-        }
-        $parsed = $this->parse($raw, $this->settings->campaignProcessing()['maxDynamicRows']);
-
         $id = (string) Str::uuid();
         $key = "orgs/{$ctx->organizationId}/dynamic-sms/{$id}.csv";
-        $this->disk()->put($key, $raw);
+        $fh = fopen($file->getRealPath(), 'rb');
+        try {
+            DynamicCsvFile::assertUtf8Text($fh);
+            $parsed = $this->scan($fh, $this->settings->campaignProcessing()['maxDynamicRows']);
+            rewind($fh);
+            $this->disk()->put($key, $fh);
+        } finally {
+            if (is_resource($fh)) {
+                fclose($fh);
+            }
+        }
         $upload = new CampaignUpload;
         $upload->forceFill([
             'id' => $id, 'organizationId' => $ctx->organizationId, 'createdById' => $ctx->userId, 'fileKey' => $key, 'fileName' => $name,
@@ -137,7 +142,12 @@ class DynamicSmsService
     {
         $u = $this->owned($ctx, $id);
 
-        return $this->describe($u, $this->parse($this->read($u), PHP_INT_MAX));
+        $fh = $this->open($u);
+        try {
+            return $this->describe($u, $this->scan($fh));
+        } finally {
+            fclose($fh);
+        }
     }
 
     /** @return array<string, mixed> */
@@ -151,7 +161,7 @@ class DynamicSmsService
             'rowCount' => $parsed['rowCount'],
             'emptyRows' => $parsed['emptyRows'],
             'malformedRows' => $parsed['malformedRows'],
-            'preview' => array_slice($parsed['rows'], 0, self::PREVIEW_ROWS),
+            'preview' => $parsed['rows'],
             'suggestedRecipientColumn' => $this->guessPhoneColumn($parsed),
             'suggestedSenderColumn' => $this->firstHeaderMatching($parsed['headers'], '/^(sender|sender[ _-]?id|mask|masking)$/i'),
             'status' => $u->status,
@@ -159,100 +169,44 @@ class DynamicSmsService
         ];
     }
 
-    private function read(CampaignUpload $u): string
+    /** @return resource seekable stream; the caller closes it */
+    private function open(CampaignUpload $u)
     {
-        if (str_contains($u->fileKey, '..') || ! $this->disk()->exists($u->fileKey)) {
+        if (str_contains($u->fileKey, '..') || ! $this->disk()->exists($u->fileKey) || ! ($fh = $this->disk()->readStream($u->fileKey))) {
             throw new AppException(ErrorCode::CONFLICT, 'The uploaded file is no longer available. Upload it again.');
         }
+        if (! stream_get_meta_data($fh)['seekable']) { // remote disks
+            $tmp = tmpfile();
+            stream_copy_to_stream($fh, $tmp);
+            fclose($fh);
+            rewind($tmp);
 
-        return (string) $this->disk()->get($u->fileKey);
+            return $tmp;
+        }
+
+        return $fh;
     }
 
     /**
-     * Parses CSV text: delimiter , ; or tab (from the header line), quoted fields with embedded
-     * newlines, empty rows skipped and counted. A row with more cells than headers is malformed.
+     * Reads the whole file once: counts, plus the first rows for the preview.
      *
+     * @param  resource  $fh
      * @return array{headers: list<string>, rows: list<array{line: int, cells: array<string, string>, malformed: bool}>, rowCount: int, emptyRows: int, malformedRows: int}
      */
-    public function parse(string $raw, int $maxRows): array
+    private function scan($fh, int $maxRows = PHP_INT_MAX): array
     {
-        $raw = preg_replace('/^\xEF\xBB\xBF/', '', $raw) ?? $raw;
-        $firstLine = strtok($raw, "\n") ?: '';
-        $counts = [',' => substr_count($firstLine, ','), ';' => substr_count($firstLine, ';'), "\t" => substr_count($firstLine, "\t")];
-        arsort($counts);
-        $delimiter = (string) array_key_first($counts);
-        if ($counts[$delimiter] === 0) {
-            $delimiter = ',';
+        $csv = new DynamicCsvFile($fh);
+        $first = [];
+        foreach ($csv->rows($maxRows) as $row) {
+            if (count($first) < self::PREVIEW_ROWS) {
+                $first[] = $row;
+            }
         }
-        $fh = fopen('php://temp', 'r+b');
-        fwrite($fh, $raw);
-        rewind($fh);
-        try {
-            $head = fgetcsv($fh, null, $delimiter, '"', '');
-            if ($head === false || $head === [null]) {
-                throw new AppException(ErrorCode::VALIDATION_ERROR, 'The file has no header row.', ['field' => 'file']);
-            }
-            $headers = array_map(fn ($h) => trim(preg_replace('/\s+/u', ' ', (string) $h) ?? ''), $head);
-            while ($headers && end($headers) === '') {
-                array_pop($headers); // trailing empty columns (Excel)
-            }
-            $this->assertHeaders($headers);
+        if ($csv->rowCount === 0) {
+            throw new AppException(ErrorCode::VALIDATION_ERROR, 'The file has a header row but no data rows.', ['field' => 'file']);
+        }
 
-            $rows = [];
-            $empty = $malformed = 0;
-            $line = 1;
-            while (($cells = fgetcsv($fh, null, $delimiter, '"', '')) !== false) {
-                $line++;
-                if ($cells === [null] || count(array_filter($cells, fn ($v) => trim((string) $v) !== '')) === 0) {
-                    $empty++;
-
-                    continue;
-                }
-                if (count($rows) >= $maxRows) {
-                    throw new AppException(ErrorCode::VALIDATION_ERROR, 'The file has more than '.number_format($maxRows).' rows. Split it into smaller files.', ['field' => 'file']);
-                }
-                $extra = array_filter(array_slice($cells, count($headers)), fn ($v) => trim((string) $v) !== '');
-                $assoc = [];
-                foreach ($headers as $i => $h) {
-                    $assoc[$h] = self::cleanValue((string) ($cells[$i] ?? ''));
-                }
-                $isMalformed = (bool) $extra;
-                $malformed += (int) $isMalformed;
-                $rows[] = ['line' => $line, 'cells' => $assoc, 'malformed' => $isMalformed];
-            }
-            if (! $rows) {
-                throw new AppException(ErrorCode::VALIDATION_ERROR, 'The file has a header row but no data rows.', ['field' => 'file']);
-            }
-
-            return ['headers' => array_values($headers), 'rows' => $rows, 'rowCount' => count($rows), 'emptyRows' => $empty, 'malformedRows' => $malformed];
-        } finally {
-            fclose($fh);
-        }
-    }
-
-    /** @param list<string> $headers */
-    private function assertHeaders(array $headers): void
-    {
-        if (count($headers) < 1) {
-            throw new AppException(ErrorCode::VALIDATION_ERROR, 'The file has no columns.', ['field' => 'file']);
-        }
-        if (count($headers) > self::MAX_HEADERS) {
-            throw new AppException(ErrorCode::VALIDATION_ERROR, 'The file has more than '.self::MAX_HEADERS.' columns.', ['field' => 'file']);
-        }
-        $seen = [];
-        foreach ($headers as $i => $h) {
-            if ($h === '') {
-                throw new AppException(ErrorCode::VALIDATION_ERROR, 'Column '.($i + 1).' has no header. Give every column a name in the first row.', ['field' => 'file']);
-            }
-            if (mb_strlen($h) > 64 || preg_match('/[{}]/', $h) || ! preg_match('/^[\p{L}\p{M}\p{N} _.\-\/#()&]+$/u', $h)) {
-                throw new AppException(ErrorCode::VALIDATION_ERROR, 'Column header "'.mb_substr($h, 0, 40).'" is not allowed. Use letters, numbers, spaces and - _ . / # ( ) & only (max 64).', ['field' => 'file']);
-            }
-            $k = mb_strtolower($h);
-            if (isset($seen[$k])) {
-                throw new AppException(ErrorCode::VALIDATION_ERROR, "Two columns are named \"{$h}\". Column headers must be unique.", ['field' => 'file']);
-            }
-            $seen[$k] = true;
-        }
+        return ['headers' => $csv->headers, 'rows' => $first, 'rowCount' => $csv->rowCount, 'emptyRows' => $csv->emptyRows, 'malformedRows' => $csv->malformedRows];
     }
 
     /** CSV values are untrusted: control characters (incl. line breaks) become spaces; length capped. */
@@ -269,7 +223,7 @@ class DynamicSmsService
         if ($byName) {
             return $byName;
         }
-        $sample = array_slice($parsed['rows'], 0, 20);
+        $sample = $parsed['rows'];
         foreach ($parsed['headers'] as $h) {
             $valid = count(array_filter($sample, fn ($r) => Phone::normalize($r['cells'][$h] ?? '') !== null));
             if ($sample && $valid >= max(1, (int) ceil(count($sample) * 0.6))) {
@@ -382,14 +336,25 @@ class DynamicSmsService
     }
 
     /**
-     * Evaluates every row of an upload for a mapping + template. Row-by-row, no shared state.
+     * Evaluates every row of an upload for a mapping + template. Row-by-row, no shared state. The
+     * evaluated rows are passed to $each in file order, a chunk at a time, and then forgotten.
      *
-     * @return array{rows: list<array<string, mixed>>, stats: array<string, mixed>}
+     * @param  (callable(list<array<string, mixed>>): void)|null  $each
+     * @return array{stats: array<string, mixed>, mapping: array<string, mixed>, usedFields: list<string>, defaultSender: array<string, mixed>}
      */
-    public function evaluate(string $organizationId, CampaignUpload $upload, array $input, ?array $parsed = null): array
+    public function evaluate(string $organizationId, CampaignUpload $upload, array $input, ?callable $each = null): array
     {
-        $parsed ??= $this->parse($this->read($upload), PHP_INT_MAX);
-        $map = $this->resolveMapping($parsed['headers'], $input);
+        $fh = $this->open($upload);
+        try {
+            return $this->evaluateFile($organizationId, new DynamicCsvFile($fh), $input, $each);
+        } finally {
+            fclose($fh);
+        }
+    }
+
+    private function evaluateFile(string $organizationId, DynamicCsvFile $csv, array $input, ?callable $each): array
+    {
+        $map = $this->resolveMapping($csv->headers, $input);
         $template = (string) ($input['message'] ?? '');
         if (trim($template) === '') {
             throw new AppException(ErrorCode::VALIDATION_ERROR, 'Write a message.', ['field' => 'message']);
@@ -411,27 +376,35 @@ class DynamicSmsService
         $rates = ['MASKING' => SmsCostCalculator::rateFor($plan, $smsType, 'MASKING'), 'NON_MASKING' => SmsCostCalculator::rateFor($plan, $smsType, 'NON_MASKING')];
         $blocked = $this->contentBlocklist();
 
-        $rows = [];
-        $seen = [];
-        $stats = ['totalRows' => $parsed['rowCount'], 'valid' => 0, 'invalidPhone' => 0, 'duplicates' => 0, 'missingValues' => 0, 'invalidSender' => 0,
-            'malformed' => 0, 'tooLong' => 0, 'blockedContent' => 0, 'segments' => 0, 'maxSegments' => 0, 'estimatedCost' => '0', 'unicodeRows' => 0];
-        foreach ($parsed['rows'] as $r) {
+        $seen = []; // number => line of its first row; the only thing kept for the whole file
+        $stats = ['totalRows' => 0, 'valid' => 0, 'invalidPhone' => 0, 'duplicates' => 0, 'missingValues' => 0, 'invalidSender' => 0,
+            'malformed' => 0, 'tooLong' => 0, 'blockedContent' => 0, 'segments' => 0, 'maxSegments' => 0, 'estimatedCost' => '0', 'unicodeRows' => 0, 'blocked' => 0, 'suppressed' => 0];
+        $chunk = [];
+        $flush = function () use (&$chunk, &$stats, $organizationId, $smsType, $each) {
+            $this->finishChunk($organizationId, $smsType, $chunk, $stats);
+            if ($each) {
+                $each($chunk);
+            }
+            $chunk = [];
+        };
+        $columns = array_values(array_filter([$map['recipientColumn'], $map['senderColumn'], ...$used], fn ($v) => $v !== null));
+        foreach ($csv->rows(columns: $columns) as $r) {
             $cells = $r['cells'];
-            $row = ['line' => $r['line'], 'raw' => $cells[$map['recipientColumn']] ?? '', 'phone' => null, 'status' => 'INCLUDED', 'reason' => null, 'body' => null, 'sender' => null, 'segments' => 0, 'encoding' => null, 'cost' => '0', 'variables' => []];
-            $phone = Phone::normalize($cells[$map['recipientColumn']] ?? '');
-            $row['phone'] = $phone;
+            $row = ['line' => $r['line'], 'raw' => $cells[$map['recipientColumn']], 'phone' => null, 'status' => 'INCLUDED', 'reason' => null, 'body' => null, 'sender' => null, 'segments' => 0, 'encoding' => null, 'cost' => '0', 'variables' => []];
+            $row['phone'] = $phone = Phone::normalize($row['raw']);
+            $key = $phone === null ? 0 : (int) ltrim($phone, '+');
             if ($r['malformed']) {
                 [$row['status'], $row['reason']] = ['SKIPPED_INVALID', 'Row has more cells than the header'];
                 $stats['malformed']++;
             } elseif ($phone === null) {
                 [$row['status'], $row['reason']] = ['SKIPPED_INVALID', 'Invalid Bangladeshi mobile number'];
                 $stats['invalidPhone']++;
-            } elseif (isset($seen[$phone])) {
-                [$row['status'], $row['reason']] = ['SKIPPED_DUPLICATE', "Duplicate of row {$seen[$phone]}"];
+            } elseif (isset($seen[$key])) {
+                [$row['status'], $row['reason']] = ['SKIPPED_DUPLICATE', "Duplicate of row {$seen[$key]}"];
                 $stats['duplicates']++;
             }
             if ($row['status'] === 'INCLUDED') {
-                $seen[$phone] = $r['line'];
+                $seen[$key] = $r['line'];
                 if ($map['senderColumn'] !== null) {
                     $sv = trim($cells[$map['senderColumn']] ?? '');
                     $row['sender'] = $sv === '' ? $defaultSender : ($approved[mb_strtolower($sv)] ?? null);
@@ -444,7 +417,7 @@ class DynamicSmsService
                 }
             }
             if ($row['status'] === 'INCLUDED') {
-                $rendered = $this->render($template, $cells, $map['fields']);
+                $rendered = $this->render($template, $cells, $used);
                 if ($rendered['missing']) {
                     [$row['status'], $row['reason']] = ['SKIPPED_INVALID', 'No value for '.implode(', ', $rendered['missing'])];
                     $stats['missingValues']++;
@@ -462,45 +435,59 @@ class DynamicSmsService
                         $row['body'] = $body;
                         $row['segments'] = $seg['segments'];
                         $row['encoding'] = $seg['encoding'];
-                        $row['cost'] = SmsCostCalculator::messageCost($seg['segments'], 1, $rates[$row['sender']['type']]);
                         $row['rate'] = $rates[$row['sender']['type']];
+                        $row['cost'] = SmsCostCalculator::messageCost($seg['segments'], 1, $row['rate']);
                         $row['variables'] = array_intersect_key($cells, array_flip($used));
-                        $stats['valid']++;
-                        $stats['segments'] += $seg['segments'];
-                        $stats['maxSegments'] = max($stats['maxSegments'], $seg['segments']);
-                        $stats['unicodeRows'] += (int) ($seg['encoding'] === 'UCS2');
-                        $stats['estimatedCost'] = Money::add($stats['estimatedCost'], $row['cost']);
                     }
                 }
             }
-            $rows[] = $row;
+            $chunk[] = $row;
+            if (count($chunk) >= self::CHUNK) {
+                $flush();
+            }
         }
+        if ($chunk) {
+            $flush();
+        }
+        $stats['totalRows'] = $csv->rowCount;
+        $stats['invalid'] = $stats['totalRows'] - $stats['valid'] - $stats['duplicates'];
+        $stats['estimatedCost'] = Money::round($stats['estimatedCost'], 2);
 
-        // Platform blocklist and (promotional) opt-outs, like regular campaigns.
-        $included = array_values(array_filter(array_map(fn ($r) => $r['status'] === 'INCLUDED' ? $r['phone'] : null, $rows)));
-        $blockedNumbers = $this->compliance->blockedNumbers($included);
-        $suppressed = $smsType === 'PROMOTIONAL' ? $this->compliance->suppressedNumbers($organizationId, $included) : [];
-        $optedOut = $smsType === 'PROMOTIONAL' && $included ? Contact::query()->where('organizationId', $organizationId)->whereIn('phone', $included)->where('consentStatus', 'OPTED_OUT')->pluck('phone')->flip()->all() : [];
-        $stats['blocked'] = $stats['suppressed'] = 0;
+        return ['stats' => $stats, 'mapping' => $map, 'usedFields' => $used, 'defaultSender' => $defaultSender];
+    }
+
+    /** Platform blocklist and (promotional) opt-outs, like regular campaigns; then counts the rows that will be sent. */
+    private function finishChunk(string $organizationId, string $smsType, array &$rows, array &$stats): void
+    {
+        $included = [];
+        foreach ($rows as $row) {
+            if ($row['status'] === 'INCLUDED') {
+                $included[] = $row['phone'];
+            }
+        }
+        $promotional = $smsType === 'PROMOTIONAL' && $included;
+        $blocked = $this->compliance->blockedNumbers($included);
+        $suppressed = $promotional ? $this->compliance->suppressedNumbers($organizationId, $included) : [];
+        $optedOut = $promotional ? Contact::query()->where('organizationId', $organizationId)->whereIn('phone', $included)->where('consentStatus', 'OPTED_OUT')->pluck('phone')->flip()->all() : [];
         foreach ($rows as &$row) {
             if ($row['status'] !== 'INCLUDED') {
                 continue;
             }
-            $why = isset($blockedNumbers[$row['phone']]) ? ['SKIPPED_BLOCKED', 'Number is blocked on the platform', 'blocked']
-                : (isset($suppressed[$row['phone']]) || isset($optedOut[$row['phone']]) ? ['SKIPPED_SUPPRESSED', 'Recipient opted out of promotional messages', 'suppressed'] : null);
-            if ($why) {
-                [$row['status'], $row['reason']] = [$why[0], $why[1]];
-                $stats[$why[2]]++;
-                $stats['valid']--;
-                $stats['segments'] -= $row['segments'];
-                $stats['estimatedCost'] = Money::sub($stats['estimatedCost'], $row['cost']);
+            if (isset($blocked[$row['phone']])) {
+                [$row['status'], $row['reason']] = ['SKIPPED_BLOCKED', 'Number is blocked on the platform'];
+                $stats['blocked']++;
+            } elseif (isset($suppressed[$row['phone']]) || isset($optedOut[$row['phone']])) {
+                [$row['status'], $row['reason']] = ['SKIPPED_SUPPRESSED', 'Recipient opted out of promotional messages'];
+                $stats['suppressed']++;
+            } else {
+                $stats['valid']++;
+                $stats['segments'] += $row['segments'];
+                $stats['maxSegments'] = max($stats['maxSegments'], $row['segments']);
+                $stats['unicodeRows'] += (int) ($row['encoding'] === 'UCS2');
+                $stats['estimatedCost'] = Money::add($stats['estimatedCost'], $row['cost']);
             }
         }
         unset($row);
-        $stats['invalid'] = $stats['totalRows'] - $stats['valid'] - $stats['duplicates'];
-        $stats['estimatedCost'] = Money::round($stats['estimatedCost'], 2);
-
-        return ['rows' => $rows, 'stats' => $stats, 'mapping' => $map, 'usedFields' => $used, 'defaultSender' => $defaultSender, 'headers' => $parsed['headers']];
     }
 
     /** @return list<array{type: string, value: string}> */
@@ -529,9 +516,17 @@ class DynamicSmsService
     {
         $ctx->requirePermission(['campaigns:write', 'sms:send']);
         $upload = $this->owned($ctx, (string) ($input['uploadId'] ?? ''));
-        $e = $this->evaluate($ctx->organizationId, $upload, $input);
         $offset = max(0, (int) ($input['offset'] ?? 0));
         $limit = min(50, max(1, (int) ($input['limit'] ?? 20)));
+        $page = [];
+        $at = 0;
+        $e = $this->evaluate($ctx->organizationId, $upload, $input, function (array $rows) use (&$page, &$at, $offset, $limit) {
+            $from = max(0, $offset - $at);
+            if ($from < count($rows) && count($page) < $limit) {
+                array_push($page, ...array_slice($rows, $from, $limit - count($page)));
+            }
+            $at += count($rows);
+        });
 
         return [
             'stats' => $e['stats'],
@@ -540,9 +535,9 @@ class DynamicSmsService
             'rows' => array_map(fn ($r) => [
                 'line' => $r['line'], 'recipient' => $r['phone'] ?? $r['raw'], 'status' => $r['status'], 'reason' => $r['reason'],
                 'message' => $r['body'], 'sender' => $r['sender']['value'] ?? null, 'segments' => $r['segments'], 'encoding' => $r['encoding'], 'cost' => Money::round($r['cost'], 4),
-            ], array_slice($e['rows'], $offset, $limit)),
+            ], $page),
             'offset' => $offset,
-            'total' => count($e['rows']),
+            'total' => $e['stats']['totalRows'],
         ];
     }
 
@@ -550,7 +545,17 @@ class DynamicSmsService
     private function validateForSubmit(TenantContext $ctx, CampaignUpload $upload, array $input): array
     {
         $policy = $this->settings->smsPolicy();
-        $e = $this->evaluate($ctx->organizationId, $upload, $input);
+        $sample = []; // the first messages that would be sent, for the content check and the summary
+        $e = $this->evaluate($ctx->organizationId, $upload, $input, function (array $rows) use (&$sample) {
+            foreach ($rows as $r) {
+                if (count($sample) >= 50) {
+                    return;
+                }
+                if ($r['status'] === 'INCLUDED') {
+                    $sample[] = ['phone' => $r['phone'], 'body' => $r['body']];
+                }
+            }
+        });
         $this->compliance->assertContentAllowed((string) $input['message']);
         if (($input['missingValues'] ?? 'skip') === 'reject' && $e['stats']['missingValues'] > 0) {
             throw new AppException(ErrorCode::VALIDATION_ERROR, "{$e['stats']['missingValues']} rows have no value for a field used in the message. Fill them in or choose to skip such rows.", ['field' => 'missingValues']);
@@ -570,15 +575,14 @@ class DynamicSmsService
             $this->compliance->assertNotQuietHours($policy, $scheduledAt ?? CarbonImmutable::now());
         }
         $org = Organization::query()->findOrFail($ctx->organizationId, ['id', 'requireCampaignReview', 'createdAt']);
-        $sample = implode("\n", array_slice(array_values(array_filter(array_map(fn ($r) => $r['body'], $e['rows']))), 0, 50));
-        $risk = $this->risk->evaluate((string) $input['message']."\n".$sample, $smsType, $e['stats']['valid'], $org->createdAt->diffInSeconds(now()) / 86400);
+        $risk = $this->risk->evaluate((string) $input['message']."\n".implode("\n", array_column($sample, 'body')), $smsType, $e['stats']['valid'], $org->createdAt->diffInSeconds(now()) / 86400);
         $reasons = $risk['reasons'];
         if ($org->requireCampaignReview && ($smsType === 'PROMOTIONAL' || $e['stats']['valid'] > 50)) {
             $reasons[] = "Your account's campaigns get a safety check before sending";
         }
         $balance = $this->wallet->balance($ctx->organizationId);
 
-        return $e + ['scheduledAt' => $scheduledAt, 'reviewReasons' => $reasons, 'balance' => $balance, 'batchSize' => $this->campaigns->resolveBatchSize($input['batchSize'] ?? null)];
+        return $e + ['sample' => $sample[0] ?? null, 'scheduledAt' => $scheduledAt, 'reviewReasons' => $reasons, 'balance' => $balance, 'batchSize' => $this->campaigns->resolveBatchSize($input['batchSize'] ?? null)];
     }
 
     /** @return array<string, mixed> final confirmation summary */
@@ -588,7 +592,7 @@ class DynamicSmsService
         $upload = $this->owned($ctx, (string) ($input['uploadId'] ?? ''));
         $v = $this->validateForSubmit($ctx, $upload, $input);
         $s = $v['stats'];
-        $first = collect($v['rows'])->firstWhere('status', 'INCLUDED');
+        $first = $v['sample'];
 
         return [
             'name' => $this->name($input),
@@ -637,6 +641,10 @@ class DynamicSmsService
         if (Money::cmp($v['balance'], $v['stats']['estimatedCost']) < 0) {
             throw new AppException(ErrorCode::INSUFFICIENT_BALANCE, "This campaign needs BDT {$v['stats']['estimatedCost']}; your balance is BDT ".Money::round($v['balance'], 2).'. Add balance and try again.');
         }
+        // The launch checks this again. Refusing here saves the customer a review and a failed launch.
+        if (! $v['scheduledAt']) {
+            $this->compliance->assertWithinSendingLimits($ctx->organizationId, $v['stats']['valid']);
+        }
         $status = $v['reviewReasons'] ? 'PENDING_REVIEW' : 'SCHEDULED';
         $policy = $this->settings->smsPolicy();
         $seg = MessageSegmentCalculator::calculate((string) $input['message'], $policy['segmentation']);
@@ -676,36 +684,41 @@ class DynamicSmsService
     }
 
     /**
-     * Rows of a DYNAMIC campaign at launch time, in the shape CampaignRunner expects. Re-evaluated
-     * from the stored file so sender approvals, opt-outs and the blocklist are current.
+     * Passes the rows of a DYNAMIC campaign at launch time to $each, a chunk at a time, in the shape
+     * CampaignRunner expects. Re-evaluated from the stored file so sender approvals, opt-outs and the
+     * blocklist are current. May throw after some chunks: call it inside the launch transaction.
      *
-     * @return list<array{phone: string, contactId: null, variables: array<string, string>, status: string, body?: string, sender?: array, segments?: int, encoding?: string, rate?: string}>
+     * @param  callable(list<array{phone: string, contactId: null, variables: array<string, string>, status: string, body?: string, sender?: array, segments?: int, encoding?: string, rate?: string}>): void  $each
      */
-    public function materialize(Campaign $campaign): array
+    public function materialize(Campaign $campaign, callable $each): void
     {
         $cfg = (array) $campaign->dynamicConfig;
         $upload = CampaignUpload::query()->where('organizationId', $campaign->organizationId)->whereKey($cfg['uploadId'] ?? '')->first()
             ?? throw new AppException(ErrorCode::CONFLICT, 'The uploaded file of this campaign is no longer available.');
+        $limit = $this->settings->campaignProcessing()['maxDynamicRows'];
+        if ($upload->rowCount > $limit) {
+            throw new AppException(ErrorCode::VALIDATION_ERROR, 'Campaigns are limited to '.number_format($limit).' recipients.');
+        }
         $e = $this->evaluate($campaign->organizationId, $upload, [
             'recipientColumn' => $cfg['recipientColumn'] ?? '', 'senderColumn' => $cfg['senderColumn'] ?? null,
             'message' => $campaign->message, 'smsType' => $campaign->smsType->value, 'senderId' => $cfg['defaultSenderId'] ?? '',
-        ]);
+        ], function (array $rows) use ($each) {
+            $out = [];
+            foreach ($rows as $r) {
+                $phone = $r['phone'] ?? mb_substr((string) $r['raw'], 0, 32);
+                if ($phone === '') {
+                    $phone = 'row-'.$r['line'];
+                }
+                $base = ['phone' => $phone, 'contactId' => null, 'variables' => $r['variables'], 'status' => $r['status'], 'line' => $r['line']];
+                $out[] = $r['status'] === 'INCLUDED'
+                    ? $base + ['body' => $r['body'], 'sender' => $r['sender'], 'segments' => $r['segments'], 'encoding' => $r['encoding'], 'rate' => $r['rate']]
+                    : $base;
+            }
+            $each($out);
+        });
         if (($cfg['missingValues'] ?? 'skip') === 'reject' && $e['stats']['missingValues'] > 0) {
             throw new AppException(ErrorCode::VALIDATION_ERROR, 'Some rows have no value for a field used in the message.');
         }
-        $out = [];
-        foreach ($e['rows'] as $r) {
-            $phone = $r['phone'] ?? mb_substr((string) $r['raw'], 0, 32);
-            if ($phone === '') {
-                $phone = 'row-'.$r['line'];
-            }
-            $base = ['phone' => $phone, 'contactId' => null, 'variables' => $r['variables'], 'status' => $r['status'], 'line' => $r['line']];
-            $out[] = $r['status'] === 'INCLUDED'
-                ? $base + ['body' => $r['body'], 'sender' => $r['sender'], 'segments' => $r['segments'], 'encoding' => $r['encoding'], 'rate' => $r['rate']]
-                : $base;
-        }
-
-        return $out;
     }
 
     /** Deletes the stored CSV once the rows live in campaign_recipients/messages, or the upload expired. */
@@ -716,7 +729,9 @@ class DynamicSmsService
             $q->where(fn ($w) => $w->where('status', 'READY')->where('expiresAt', '<', now()->format('Y-m-d H:i:s.v')))
                 // Kept while the campaign can still launch (incl. a FAILED launch the customer may retry, for 7 days).
                 ->orWhere(fn ($w) => $w->where('status', 'USED')->whereExists(fn ($e) => $e->from('campaigns')->whereColumn('campaigns.id', 'campaign_uploads.campaignId')
-                    ->where(fn ($s) => $s->whereNotIn('campaigns.status', ['DRAFT', 'PENDING_REVIEW', 'SCHEDULED', 'FAILED'])
+                    ->where(fn ($s) => $s->whereIn('campaigns.status', ['COMPLETED', 'CANCELLED'])
+                        // Started: the launch may still be reading the file until the first batch is out.
+                        ->orWhere(fn ($f) => $f->whereIn('campaigns.status', ['PROCESSING', 'PAUSED'])->whereNotNull('campaigns.lastBatchAt'))
                         ->orWhere(fn ($f) => $f->where('campaigns.status', 'FAILED')->where('campaigns.updatedAt', '<', now()->subDays(7)->format('Y-m-d H:i:s.v'))))));
         })->limit(200)->get(['id', 'fileKey']);
         foreach ($stale as $u) {

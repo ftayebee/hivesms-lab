@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Copy, MoreHorizontal, Pause, Pencil, Play, Trash2, XCircle } from "lucide-react";
+import { Copy, MoreHorizontal, Pause, Pencil, Play, RotateCcw, Trash2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/input";
 import { toast } from "@/components/ui/toaster";
 import { campaignOpAction } from "../actions";
 
-type Op = "pause" | "resume" | "cancel" | "duplicate" | "delete";
+type Op = "pause" | "resume" | "cancel" | "duplicate" | "resendFailed" | "delete";
 
 function useOp(id: string) {
   const router = useRouter();
@@ -22,7 +22,7 @@ function useOp(id: string) {
         const r = await campaignOpAction(id, op, reason);
         if (r.ok) {
           toast.success(r.message ?? "Done.");
-          if (op === "duplicate" && r.data?.id) router.push(`/dashboard/send?draft=${r.data.id}`);
+          if ((op === "duplicate" || op === "resendFailed") && r.data?.id) router.push(`/dashboard/send?draft=${r.data.id}`);
           else if (op === "delete") router.push("/dashboard/campaigns");
           else router.refresh();
         } else toast.error(r.error);
@@ -32,8 +32,13 @@ function useOp(id: string) {
   return { pending, run };
 }
 
+// Distinct colours so pause, resume and cancel are never confused.
+const PAUSE_STYLE = "border-warning/40 bg-warning-soft text-warning hover:bg-warning-soft/70";
+const RESUME_STYLE = "border-success/40 bg-success-soft text-success hover:bg-success-soft/70";
+const CANCEL_STYLE = "border-destructive/40 bg-destructive-soft text-destructive hover:bg-destructive-soft/70";
+
 /** Primary controls on the campaign detail page. */
-export function CampaignControls({ id, status }: { id: string; status: string }) {
+export function CampaignControls({ id, status, failedCount = 0 }: { id: string; status: string; failedCount?: number }) {
   const router = useRouter();
   const { pending, run } = useOp(id);
   const cancellable = ["DRAFT", "PENDING_REVIEW", "SCHEDULED", "PROCESSING", "PAUSED"].includes(status);
@@ -44,19 +49,24 @@ export function CampaignControls({ id, status }: { id: string; status: string })
           <Pencil /> Edit draft
         </Button>
       )}
-      {status === "PROCESSING" && (
-        <Button variant="secondary" onClick={() => run("pause")} loading={pending}>
-          <Pause /> Pause
-        </Button>
-      )}
-      {status === "PAUSED" && (
-        <Button onClick={() => run("resume")} loading={pending}>
-          <Play /> Resume
-        </Button>
-      )}
       <Button variant="secondary" onClick={() => run("duplicate")} disabled={pending}>
         <Copy /> Duplicate
       </Button>
+      {failedCount > 0 && ["COMPLETED", "CANCELLED", "FAILED"].includes(status) && (
+        <Button variant="secondary" onClick={() => run("resendFailed")} disabled={pending}>
+          <RotateCcw /> Resend to failed ({failedCount})
+        </Button>
+      )}
+      {(status === "PROCESSING" || status === "SCHEDULED") && (
+        <Button variant="outline" className={PAUSE_STYLE} onClick={() => run("pause")} loading={pending}>
+          <Pause /> Pause campaign
+        </Button>
+      )}
+      {status === "PAUSED" && (
+        <Button variant="outline" className={RESUME_STYLE} onClick={() => run("resume")} loading={pending}>
+          <Play /> Resume campaign
+        </Button>
+      )}
       {cancellable && <CancelDialog pending={pending} onConfirm={(reason) => run("cancel", reason)} />}
       {(status === "DRAFT" || status === "CANCELLED") && (
         <ConfirmDialog
@@ -91,7 +101,7 @@ export function CampaignRowMenu({ id, status, name }: { id: string; status: stri
             <Pencil /> Edit draft
           </DropdownMenuItem>
         )}
-        {status === "PROCESSING" && (
+        {(status === "PROCESSING" || status === "SCHEDULED") && (
           <DropdownMenuItem onSelect={() => run("pause")}>
             <Pause /> Pause
           </DropdownMenuItem>
@@ -123,7 +133,7 @@ function CancelDialog({ pending, onConfirm }: { pending: boolean; onConfirm: (re
   const [reason, setReason] = useState("");
   return (
     <>
-      <Button variant="secondary" disabled={pending} className="text-destructive" onClick={() => setOpen(true)}>
+      <Button variant="outline" disabled={pending} className={CANCEL_STYLE} onClick={() => setOpen(true)}>
         <XCircle /> Cancel campaign
       </Button>
       <Dialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>

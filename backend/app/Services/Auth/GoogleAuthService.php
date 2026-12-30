@@ -155,7 +155,7 @@ class GoogleAuthService
             Log::error('google registration failed', ['error' => $e->getMessage()]);
             throw new AppException(ErrorCode::INTERNAL_ERROR, "We couldn't create your account right now. Please try again shortly.");
         }
-        $this->mailer->send($user->email, EmailTemplates::welcome($user->name));
+        $this->mailer->sendToUser($user, fn () => EmailTemplates::welcome($user->name));
 
         return ['user' => $user, 'organizationId' => $org->id, 'created' => true];
     }

@@ -5,19 +5,21 @@ import { formatNumber, formatPercent } from "@/lib/format";
  * Delivery status share as a single proportion bar with labelled counts. A bar reads more
  * accurately than a donut for three parts, and needs no client JavaScript.
  */
-export function StatusBreakdown({ delivered, pending, failed }: { delivered: number; pending: number; failed: number }) {
+const DEFAULT_LABELS = { delivered: "Delivered", pending: "Pending", failed: "Failed", empty: "No messages in this period" };
+
+export function StatusBreakdown({ delivered, pending, failed, locale = "en", labels = DEFAULT_LABELS }: { delivered: number; pending: number; failed: number; locale?: "en" | "bn"; labels?: typeof DEFAULT_LABELS }) {
   const total = delivered + pending + failed;
   const parts = [
-    { key: "delivered", label: "Delivered", value: delivered, color: "var(--viz-delivered)", Icon: CheckCircle2 },
-    { key: "pending", label: "Pending", value: pending, color: "var(--viz-pending)", Icon: Clock },
-    { key: "failed", label: "Failed", value: failed, color: "var(--viz-failed)", Icon: XCircle },
+    { key: "delivered", label: labels.delivered, value: delivered, color: "var(--viz-delivered)", Icon: CheckCircle2 },
+    { key: "pending", label: labels.pending, value: pending, color: "var(--viz-pending)", Icon: Clock },
+    { key: "failed", label: labels.failed, value: failed, color: "var(--viz-failed)", Icon: XCircle },
   ];
   return (
     <div>
       <div
         className="flex h-3 w-full gap-[2px] overflow-hidden rounded-full bg-muted"
         role="img"
-        aria-label={total ? parts.map((p) => `${p.label} ${formatPercent(p.value / total)}`).join(", ") : "No messages in this period"}
+        aria-label={total ? parts.map((p) => `${p.label} ${formatPercent(p.value / total, locale)}`).join(", ") : labels.empty}
       >
         {total > 0 &&
           parts
@@ -31,8 +33,8 @@ export function StatusBreakdown({ delivered, pending, failed }: { delivered: num
               <p.Icon className="size-3.5" style={{ color: p.color }} aria-hidden />
               {p.label}
             </dt>
-            <dd className="mt-1 text-lg font-semibold tabular">{formatNumber(p.value)}</dd>
-            <dd className="text-xs text-muted-foreground tabular">{total ? formatPercent(p.value / total) : "-"}</dd>
+            <dd className="mt-1 text-lg font-semibold tabular">{formatNumber(p.value, locale)}</dd>
+            <dd className="text-xs text-muted-foreground tabular">{total ? formatPercent(p.value / total, locale) : "-"}</dd>
           </div>
         ))}
       </dl>

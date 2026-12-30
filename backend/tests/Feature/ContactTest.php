@@ -7,6 +7,7 @@ use App\Models\Contact;
 use App\Models\SuppressionEntry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\BuildsTenants;
@@ -116,7 +117,82 @@ class ContactTest extends TestCase
         $this->post('/api/v1/app/contacts/import', ['file' => UploadedFile::fake()->createWithContent('x.csv', "name\nAsha\n")], $h)->assertStatus(422)->assertJsonPath('error.message', 'The file needs a column named phone (or mobile / number).');
         $this->post('/api/v1/app/contacts/import', ['file' => UploadedFile::fake()->createWithContent('x.csv', "phone\n")], $h)->assertStatus(422)->assertJsonPath('error.message', 'The file has no data rows.');
         $this->post('/api/v1/app/contacts/import', ['file' => UploadedFile::fake()->createWithContent('x.csv', "phone\n\0\0binary")], $h)->assertStatus(422);
-        $this->post('/api/v1/app/contacts/import', ['file' => UploadedFile::fake()->create('big.csv', 11 * 1024, 'text/csv')], $h)->assertStatus(422);
+        $this->post('/api/v1/app/contacts/import', ['file' => UploadedFile::fake()->create('big.csv', 51 * 1024, 'text/csv')], $h)->assertStatus(422)
+            ->assertJsonFragment(['The file is larger than 50 MB. Split it into smaller files.']);
+    }
+
+    public function test_import_accepts_files_over_10_mb(): void
+    {
+        Queue::fake();
+        Storage::fake('local');
+        $t = $this->tenant();
+        // 11 MB with few rows: only the size matters here.
+        $csv = "phone,notes\n".implode('', array_map(fn ($i) => sprintf("017%08d,%s\n", $i, str_repeat('x', 1024 * 1024)), range(1, 11)));
+        $this->post('/api/v1/app/contacts/import', ['file' => UploadedFile::fake()->createWithContent('c.csv', $csv)], $t['headers'] + ['Accept' => 'application/json'])
+            ->assertStatus(202)->assertJsonPath('data.status', 'queued');
+    }
+
+    public function test_default_import_limits_are_200000_rows_and_50_mb(): void
+    {
+        $this->assertSame(200000, config('smsflow.uploads.csv_max_rows'));
+        $this->assertSame(50 * 1024 * 1024, config('smsflow.uploads.contacts_csv_max_bytes'));
+    }
+
+    public function test_large_file_with_a_problem_is_rejected_at_upload_instead_of_failing_later(): void
+    {
+        Queue::fake();
+        Storage::fake('local');
+        config(['smsflow.uploads.csv_sync_max_bytes' => 10, 'smsflow.uploads.csv_max_rows' => 2]);
+        $t = $this->tenant();
+        $h = $t['headers'] + ['Accept' => 'application/json'];
+        $upload = fn (string $csv) => $this->post('/api/v1/app/contacts/import', ['file' => UploadedFile::fake()->createWithContent('c.csv', $csv)], $h);
+        $upload("name,city\nAsha,Dhaka\n")->assertStatus(422)->assertJsonPath('error.message', 'The file needs a column named phone (or mobile / number).');
+        $upload("phone\n01712345671\n01712345672\n01712345673\n")->assertStatus(422)->assertJsonPath('error.message', 'Import at most 2 rows per file.');
+        Queue::assertNothingPushed();
+        $this->assertSame(0, Contact::query()->where('organizationId', $t['org']->id)->count());
+    }
+
+    public function test_reimport_updates_contacts_but_blank_cells_keep_what_was_there(): void
+    {
+        $t = $this->tenant();
+        $h = $t['headers'] + ['Accept' => 'application/json'];
+        $upload = fn (string $csv) => $this->post('/api/v1/app/contacts/import', ['file' => UploadedFile::fake()->createWithContent('c.csv', $csv)], $h)->assertOk();
+        $upload("phone,name,email,tags,city\n01712345671,Asha,asha@x.com,vip,Dhaka\n01712345672,Bilal,b@x.com,old,Sylhet\n");
+        $before = Contact::query()->where('phone', '+8801712345671')->firstOrFail();
+        Contact::query()->where('phone', '+8801712345672')->firstOrFail()->delete();
+        $upload("phone,name,email,tags,city\n01712345671,Asha Begum,,,\n01712345672,,,new,Khulna\n01712345673,New,,,\n")
+            ->assertJsonPath('data.result.created', 1)->assertJsonPath('data.result.updated', 2);
+        $asha = Contact::query()->where('phone', '+8801712345671')->firstOrFail();
+        $this->assertSame([$before->id, 'Asha Begum', 'asha@x.com', ['vip'], ['city' => 'Dhaka']], [$asha->id, $asha->name, $asha->email, $asha->tags, $asha->customFields]);
+        // A deleted contact comes back; its filled cells win.
+        $bilal = Contact::query()->where('phone', '+8801712345672')->firstOrFail();
+        $this->assertSame(['Bilal', 'b@x.com', ['new'], ['city' => 'Khulna']], [$bilal->name, $bilal->email, $bilal->tags, $bilal->customFields]);
+    }
+
+    public function test_reimport_does_not_run_one_query_per_contact(): void
+    {
+        $t = $this->tenant();
+        $h = $t['headers'] + ['Accept' => 'application/json'];
+        $csv = "phone,name\n".implode('', array_map(fn ($i) => sprintf("017%08d,N%d\n", $i, $i), range(1, 300)));
+        $upload = fn () => $this->post('/api/v1/app/contacts/import', ['file' => UploadedFile::fake()->createWithContent('c.csv', $csv)], $h)->assertOk();
+        $upload();
+        DB::enableQueryLog();
+        $upload()->assertJsonPath('data.result.updated', 300);
+        $this->assertLessThan(60, count(DB::getQueryLog()));
+    }
+
+    public function test_import_over_several_batches_counts_every_duplicate_and_invalid_row(): void
+    {
+        $t = $this->tenant();
+        $csv = "phone,name\n";
+        for ($i = 0; $i < 4500; $i++) {
+            $csv .= sprintf("017%08d,N%d\n", $i, $i);
+        }
+        $csv .= "01700000000,Late duplicate\n".str_repeat("bad,X\n", 250);
+        $this->post('/api/v1/app/contacts/import', ['file' => UploadedFile::fake()->createWithContent('c.csv', $csv)], $t['headers'] + ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('data.result.total', 4751)->assertJsonPath('data.result.created', 4500)
+            ->assertJsonPath('data.result.duplicates', 1)->assertJsonPath('data.result.invalidCount', 250)->assertJsonCount(200, 'data.result.invalid');
+        $this->assertSame('N0', Contact::query()->where('phone', '+8801700000000')->value('name'));
     }
 
     public function test_large_import_is_queued_and_status_is_tenant_scoped(): void
@@ -127,7 +203,8 @@ class ContactTest extends TestCase
         $t = $this->tenant();
         $res = $this->post('/api/v1/app/contacts/import', ['file' => UploadedFile::fake()->createWithContent('c.csv', "phone\n01712345678\n")], $t['headers'] + ['Accept' => 'application/json'])
             ->assertStatus(202)->assertJsonPath('data.status', 'queued');
-        Queue::assertPushed(ProcessContactImportJob::class);
+        // Own queue: a long import must not hold up emails, and only one worker may hold it.
+        Queue::assertPushedOn('imports', ProcessContactImportJob::class);
         Storage::disk('local')->assertExists('imports/'.$t['org']->id.'/'.$res->json('data.importId').'.csv');
         $importId = $res->json('data.importId');
         $this->getJson("/api/v1/app/contacts/imports/{$importId}", $t['headers'])->assertOk()->assertJsonPath('data.status', 'queued');

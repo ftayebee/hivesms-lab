@@ -140,3 +140,17 @@ retried job never sends a duplicate.
 `providerConcurrency`, `risk.*`. Values are clamped to non-editable hard limits in
 `config/smsflow.php` (`hardMaxBatchSize` 500, `hardMaxConcurrency` 20, `hardMaxDynamicRows` 200,000).
 Changes are audited with before/after.
+
+## Large campaigns (up to 200,000 rows, 50 MB)
+
+- The CSV is never held in memory. `DynamicCsvFile` streams it and `DynamicSmsService::evaluate()`
+  handles 1,000 rows at a time for upload, preview, estimate, submit and launch.
+- `LaunchCampaignJob::start()` puts campaigns with more than 2,000 recipients on the `imports` queue,
+  so a long launch does not delay other customers' messages or e-mails.
+- A launch is one transaction: messages, recipients, the charge and the reseller's charge all commit
+  together. It locks the campaign row first and the wallet only at the end.
+- A campaign still PROCESSING 15 minutes after it started, with no messages and no launch holding its
+  row lock, was interrupted: `finalize()` marks it FAILED. Nothing was charged; it can be retried.
+- The CSV is kept until the first batch has gone out.
+- Claims for one campaign read its queue in id order (ids are UUIDv7) from the
+  `(campaignId, status)` index, so a batch costs the same however long the queue is.

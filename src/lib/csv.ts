@@ -28,8 +28,10 @@ export interface ParsedCsv {
   errors: string[];
 }
 
-export const CSV_MAX_BYTES = 10 * 1024 * 1024; // 10 MB
-export const CSV_MAX_ROWS = 100_000;
+/** Contact imports and Dynamic SMS files. Keep in step with uploads.* in backend/config/smsflow.php and the body limits in next.config.ts. */
+export const CSV_MAX_BYTES = 50 * 1024 * 1024; // 50 MB
+export const CSV_MAX_ROWS = 200_000;
+export const CSV_TOO_LARGE = `The file is larger than ${CSV_MAX_BYTES / 1048576} MB. Split it into smaller files.`;
 
 /** Parses CSV text with a header row. Header names are trimmed and lower-cased. */
 export function parseCsv(text: string, maxRows = CSV_MAX_ROWS): ParsedCsv {

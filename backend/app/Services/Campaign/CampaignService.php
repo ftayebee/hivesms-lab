@@ -321,14 +321,20 @@ class CampaignService
     {
         $ctx->requirePermission('campaigns:write');
         $c = $this->owned($ctx, $id);
-        if (! Campaign::query()->whereKey($id)->where('status', 'PROCESSING')->update(['status' => 'PAUSED', 'pausedAt' => now()->format('Y-m-d H:i:s.v'), 'pausedById' => $ctx->userId])) {
-            throw new AppException(ErrorCode::CONFLICT, 'Only campaigns that are sending can be paused.');
+        // A scheduled campaign can be paused before it starts (the launcher only claims SCHEDULED
+        // ones, so it is never charged while paused); a sending one stops after the batch in flight.
+        if (! Campaign::query()->whereKey($id)->whereIn('status', ['PROCESSING', 'SCHEDULED'])->update(['status' => 'PAUSED', 'pausedAt' => now()->format('Y-m-d H:i:s.v'), 'pausedById' => $ctx->userId])) {
+            throw new AppException(ErrorCode::CONFLICT, 'Only scheduled or sending campaigns can be paused.');
         }
         $this->audit->log('campaign.pause', $ctx->actor(), $ctx->organizationId, 'campaign', $id);
         app(NotificationService::class)->notify($ctx->organizationId, 'campaign.lifecycle', "Campaign \"{$c->name}\" paused", 'Messages not yet sent are waiting. Resume to continue.', "/dashboard/campaigns/{$id}");
     }
 
-    /** Continues with the next pending message; accepted messages are never resent or charged again. */
+    /**
+     * Continues from where it stopped: only messages still waiting are sent; ones already accepted
+     * are never resent or charged again. A campaign paused before it started goes back to its
+     * schedule (and starts at once if that time has passed).
+     */
     public function resume(TenantContext $ctx, string $id): void
     {
         $ctx->requirePermission('campaigns:write');
@@ -337,7 +343,8 @@ class CampaignService
         if ($c->status->value === 'PAUSED' && $c->senderIdId && ! SenderId::query()->whereKey($c->senderIdId)->where('status', 'APPROVED')->exists()) {
             throw new AppException(ErrorCode::SENDER_ID_NOT_APPROVED, "The campaign's sender ID is no longer approved.");
         }
-        if (! Campaign::query()->whereKey($id)->where('status', 'PAUSED')->update(['status' => 'PROCESSING', 'pausedAt' => null, 'resumedAt' => now()->format('Y-m-d H:i:s.v')])) {
+        $next = $c->startedAt === null ? 'SCHEDULED' : 'PROCESSING';
+        if (! Campaign::query()->whereKey($id)->where('status', 'PAUSED')->update(['status' => $next, 'pausedAt' => null, 'resumedAt' => now()->format('Y-m-d H:i:s.v')])) {
             throw new AppException(ErrorCode::CONFLICT, 'Only paused campaigns can be resumed.');
         }
         $this->audit->log('campaign.resume', $ctx->actor(), $ctx->organizationId, 'campaign', $id);
@@ -408,18 +415,34 @@ class CampaignService
         ];
     }
 
-    public function duplicate(TenantContext $ctx, string $id): Campaign
+    /**
+     * Copies a campaign as a new draft. With $failedOnly the draft is addressed only to the
+     * numbers whose messages failed (failed, rejected or expired), so they can be sent again after
+     * the customer reviews it; nothing is sent or charged until the draft is sent.
+     */
+    public function duplicate(TenantContext $ctx, string $id, bool $failedOnly = false): Campaign
     {
         $ctx->requirePermission('campaigns:write');
         $c = $this->owned($ctx, $id);
+        $audience = $c->audience;
+        $name = "{$c->name} (copy)";
+        if ($failedOnly) {
+            $numbers = Message::query()->where('campaignId', $id)->where('organizationId', $ctx->organizationId)
+                ->whereIn('status', ['FAILED', 'REJECTED', 'EXPIRED'])->distinct()->orderBy('to')->pluck('to')->all();
+            if (! $numbers) {
+                throw new AppException(ErrorCode::CONFLICT, 'No messages in this campaign failed, so there is nothing to resend.');
+            }
+            $audience = ['groupIds' => [], 'numbers' => $numbers];
+            $name = "{$c->name} (resend to failed)";
+        }
         $copy = Campaign::query()->forceCreate([
             'organizationId' => $ctx->organizationId,
-            'name' => mb_substr("{$c->name} (copy)", 0, 120),
+            'name' => mb_substr($name, 0, 120),
             'smsType' => $c->smsType->value, 'senderIdId' => $c->senderIdId, 'senderValue' => $c->senderValue, 'senderType' => $c->senderType->value,
             'templateId' => $c->templateId, 'message' => $c->message, 'encoding' => $c->encoding->value, 'segmentsPerMessage' => $c->segmentsPerMessage,
-            'audience' => $c->audience, 'status' => 'DRAFT', 'createdById' => $ctx->userId,
+            'audience' => $audience, 'status' => 'DRAFT', 'createdById' => $ctx->userId,
         ]);
-        $this->audit->log('campaign.duplicate', $ctx->actor(), $ctx->organizationId, 'campaign', $copy->id, ['from' => $id]);
+        $this->audit->log('campaign.duplicate', $ctx->actor(), $ctx->organizationId, 'campaign', $copy->id, ['from' => $id, 'failedOnly' => $failedOnly]);
 
         return $copy;
     }

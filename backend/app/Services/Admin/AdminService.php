@@ -228,7 +228,7 @@ class AdminService
             "/dashboard/campaigns/{$id}",
         );
         if ($decision === 'approve' && ! $scheduledAt) {
-            LaunchCampaignJob::dispatch($id);
+            LaunchCampaignJob::start($c);
         }
 
         return $c->refresh();

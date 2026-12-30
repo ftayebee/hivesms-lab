@@ -103,6 +103,29 @@ class CampaignTest extends TestCase
         $this->getJson("/api/v1/app/campaigns/{$id}", $t['headers'])->assertOk()->assertJsonPath('data.stats.delivered', 3)->assertJsonPath('data.skipped.SKIPPED_INVALID', 1);
     }
 
+    public function test_resend_to_failed_creates_a_draft_for_only_the_failed_numbers(): void
+    {
+        $t = $this->tenant('10');
+        // Mock provider: numbers ending 9999 are accepted, then fail.
+        $id = $this->postJson('/api/v1/app/campaigns/submit', $this->compose(['numbers' => "01712345671 01712349999 01812349999"]), $t['headers'])->assertStatus(202)->json('data.id');
+        $this->postJson("/api/v1/app/campaigns/{$id}/duplicate", ['failedOnly' => true], $t['headers'])->assertStatus(409);
+
+        $this->travel(10)->seconds();
+        app(WorkerService::class)->tick();
+        $this->assertSame(2, Campaign::query()->findOrFail($id)->failedCount);
+
+        $before = $this->balance($t['org']);
+        $copy = $this->postJson("/api/v1/app/campaigns/{$id}/duplicate", ['failedOnly' => true], $t['headers'])
+            ->assertCreated()->assertJsonPath('data.status', 'DRAFT')->assertJsonPath('meta.message', 'Draft created for the failed numbers.')->json('data.id');
+        $draft = Campaign::query()->findOrFail($copy);
+        $this->assertSame(['+8801712349999', '+8801812349999'], $draft->audience['numbers']);
+        $this->assertStringEndsWith('(resend to failed)', $draft->name);
+        $this->assertSame($before, $this->balance($t['org']), 'creating the draft charges nothing');
+
+        // Another organization cannot copy it.
+        $this->postJson("/api/v1/app/campaigns/{$id}/duplicate", ['failedOnly' => true], $this->tenant()['headers'])->assertStatus(404);
+    }
+
     public function test_insufficient_balance_blocks_submission(): void
     {
         $t = $this->tenant('0.50');
@@ -131,6 +154,33 @@ class CampaignTest extends TestCase
         $this->assertContains(Campaign::query()->findOrFail($id)->status->value, ['PROCESSING', 'COMPLETED']);
         $this->assertSame(3, Message::query()->where('campaignId', $id)->count());
         $this->postJson('/api/v1/app/campaigns/submit', $this->compose(['scheduleMode' => 'later', 'scheduledAt' => '2026-10-07T10:00']), $t['headers'])->assertStatus(422)->assertJsonPath('error.details.field', 'scheduledAt');
+    }
+
+    public function test_a_scheduled_campaign_can_be_paused_before_it_starts_and_resumed_onto_its_schedule(): void
+    {
+        $t = $this->tenant('10');
+        $id = $this->postJson('/api/v1/app/campaigns/submit', $this->compose(['scheduleMode' => 'later', 'scheduledAt' => '2026-10-07T15:30']), $t['headers'])->assertStatus(202)->json('data.id');
+        $this->postJson("/api/v1/app/campaigns/{$id}/pause", [], $t['headers'])->assertOk();
+
+        // Paused past its time: not launched, nothing sent or charged.
+        $this->travelTo(CarbonImmutable::parse('2026-10-07 15:31', 'Asia/Dhaka'));
+        app(WorkerService::class)->tick();
+        $this->assertSame('PAUSED', Campaign::query()->findOrFail($id)->status->value);
+        $this->assertSame(0, Message::query()->where('campaignId', $id)->count());
+        $this->assertSame('10.0000', $this->balance($t['org']));
+
+        // Resume puts it back on its (now past) schedule; the next tick launches it once.
+        $this->postJson("/api/v1/app/campaigns/{$id}/resume", [], $t['headers'])->assertOk();
+        $this->assertSame('SCHEDULED', Campaign::query()->findOrFail($id)->status->value);
+        app(WorkerService::class)->tick();
+        $this->assertContains(Campaign::query()->findOrFail($id)->status->value, ['PROCESSING', 'COMPLETED']);
+        $this->assertSame(3, Message::query()->where('campaignId', $id)->count());
+        $this->assertSame('8.8000', $this->balance($t['org']));
+
+        // Drafts and finished campaigns cannot be paused.
+        $this->travel(10)->seconds();
+        app(WorkerService::class)->tick();
+        $this->postJson("/api/v1/app/campaigns/{$id}/pause", [], $t['headers'])->assertStatus(409);
     }
 
     public function test_draft_send_endpoint_and_double_submit_of_a_draft(): void

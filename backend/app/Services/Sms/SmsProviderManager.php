@@ -18,7 +18,7 @@ class SmsProviderManager
     public const OPTIONS = [
         'mock' => 'Mock (local simulation, no real SMS)',
         'http' => 'Generic HTTP gateway (requires provider-specific review)',
-        'automas' => 'Automas Technologies (no delivery reports)',
+        'automas' => 'Automas Technologies (delivery reports via DLR Push)',
     ];
 
     /** @var array<string, SmsProviderInterface> test overrides */
@@ -85,6 +85,7 @@ class SmsProviderManager
             'automas' => new AutomasSmsProvider(
                 apiKey: $this->settings->secret('sms.provider.apiKey', (string) config('smsflow.sms.provider_api_key')),
                 timeoutSeconds: (int) config('smsflow.sms.provider_timeout_seconds'),
+                webhookSecret: $webhookSecret,
             ),
             'mock' => new MockSmsProvider($webhookSecret),
             default => null,

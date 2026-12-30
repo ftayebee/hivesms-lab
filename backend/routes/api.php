@@ -32,6 +32,7 @@ use App\Http\Controllers\Api\V1\Payments\ManualTopUpController;
 use App\Http\Controllers\Api\V1\Payments\PaymentController;
 use App\Http\Controllers\Api\V1\PublicController;
 use App\Http\Controllers\Api\V1\Reports\DashboardController;
+use App\Http\Controllers\Api\V1\Reports\CampaignReportController;
 use App\Http\Controllers\Api\V1\Reports\ReportController;
 use App\Http\Controllers\Api\V1\SenderIds\SenderIdController;
 use App\Http\Controllers\Api\V1\Sms\PublicApiController;
@@ -67,6 +68,7 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
     Route::get('health', HealthController::class)->name('health');
     Route::get('internal/ready', [HealthController::class, 'ready'])->name('internal.ready');
     Route::match(['get', 'post'], 'internal/worker/tick', WorkerController::class)->name('internal.worker');
+    Route::get('internal/tls-allowed', [WhiteLabelController::class, 'tlsAllowed'])->name('internal.tls-allowed');
 
     Route::prefix('public')->name('public.')->group(function (): void {
         Route::get('pricing', [PublicController::class, 'pricing'])->name('pricing');
@@ -76,6 +78,7 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::post('abuse-reports', [PublicController::class, 'abuse'])->name('abuse');
         // White-label brand by host (docs/26): every page on a reseller domain asks; answers null when off.
         Route::get('brand', [WhiteLabelController::class, 'brand'])->name('brand');
+        Route::get('live-reports/{token}', [CampaignReportController::class, 'live'])->middleware('ratelimit:live_report_per_ip')->name('live-report');
         Route::get('brand/logo/{id}', [WhiteLabelController::class, 'logo'])->middleware('feature:white_label')->name('brand.logo');
     });
 
@@ -134,7 +137,8 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
 
     // ─── Provider callbacks ───
     Route::middleware('ratelimit:webhook_per_ip')->group(function (): void {
-        Route::post('webhooks/sms/{provider}', [SmsWebhookController::class, 'delivery'])->where('provider', '[a-z0-9_-]{1,30}')->name('webhooks.sms');
+        // GET as well: some gateways (Automas DLR Push) call their report URLs with query parameters only.
+        Route::match(['GET', 'POST'], 'webhooks/sms/{provider}', [SmsWebhookController::class, 'delivery'])->where('provider', '[a-z0-9_-]{1,30}')->name('webhooks.sms');
         Route::post('webhooks/sms/{provider}/inbound', [SmsWebhookController::class, 'inbound'])->where('provider', '[a-z0-9_-]{1,30}')->name('webhooks.sms.inbound');
         Route::post('webhooks/payments/{provider}', [PaymentWebhookController::class, 'ipn'])->where('provider', '[a-z0-9_-]{1,30}')->name('webhooks.payments');
         Route::match(['get', 'post'], 'payments/{provider}/return', [PaymentWebhookController::class, 'return'])->where('provider', '[a-z0-9_-]{1,30}')->name('payments.return');
@@ -223,6 +227,8 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
             });
         });
         Route::get('campaigns/{id}/export', [CampaignController::class, 'export'])->middleware('tenant:reports:export')->name('campaigns.export');
+        Route::post('campaigns/{id}/share', [CampaignReportController::class, 'share'])->middleware('tenant:reports:export')->name('campaigns.share');
+        Route::delete('campaigns/{id}/share', [CampaignReportController::class, 'unshare'])->middleware('tenant:reports:export')->name('campaigns.unshare');
         Route::middleware('tenant:campaigns:write')->group(function (): void {
             Route::post('campaigns', [CampaignController::class, 'store'])->name('campaigns.store');
             Route::put('campaigns/{id}', [CampaignController::class, 'update'])->name('campaigns.update');
@@ -248,6 +254,8 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
             Route::get('reports/filters', [ReportController::class, 'filterOptions'])->name('reports.filters');
             Route::get('reports/campaigns', [ReportController::class, 'campaigns'])->name('reports.campaigns');
             Route::get('reports/messages', [ReportController::class, 'messages'])->name('reports.messages');
+            Route::get('reports/campaign-groups', [CampaignReportController::class, 'groups'])->name('reports.campaign-groups');
+            Route::get('reports/campaigns/{id}', [CampaignReportController::class, 'show'])->name('reports.campaign');
             Route::get('messages', [ReportController::class, 'messages'])->name('messages.index');
             Route::get('messages/{id}', [ReportController::class, 'message'])->name('messages.show');
         });
@@ -296,6 +304,7 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         Route::prefix('white-label')->name('white-label.')->middleware('feature:white_label')->group(function (): void {
             Route::get('/', [WhiteLabelController::class, 'show'])->middleware('tenant:billing:read')->name('show');
             Route::get('customers', [WhiteLabelController::class, 'customers'])->middleware('tenant:billing:read')->name('customers');
+            Route::get('sender-ids', [WhiteLabelController::class, 'senderIds'])->middleware('tenant:billing:read')->name('sender-ids');
             Route::middleware(['tenant:billing:manage', 'ratelimit:dashboard_send_per_user'])->group(function (): void {
                 Route::post('/', [WhiteLabelController::class, 'store'])->name('store');
                 Route::post('cancel', [WhiteLabelController::class, 'cancel'])->name('cancel');
@@ -303,6 +312,7 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
                 Route::put('pricing', [WhiteLabelController::class, 'pricing'])->name('pricing');
                 Route::post('reactivate', [WhiteLabelController::class, 'reactivate'])->name('reactivate');
                 Route::post('customers/{id}/balance', [WhiteLabelController::class, 'adjustCustomer'])->name('customers.balance');
+                Route::put('customers/{id}/sender-ids', [WhiteLabelController::class, 'shareSenderIds'])->name('customers.sender-ids');
             });
         });
 
@@ -439,6 +449,7 @@ Route::prefix('v1')->name('v1.')->group(function (): void {
         // Manual payment methods + requests (docs/22).
         Route::middleware('feature:manual_topups')->group(function (): void {
             Route::middleware('platform:admin:settings:manage')->group(function (): void {
+                Route::get('payment-methods/catalog', [AdminManualPaymentController::class, 'catalog'])->name('payment-methods.catalog');
                 Route::get('payment-methods', [AdminManualPaymentController::class, 'methods'])->name('payment-methods.index');
                 Route::post('payment-methods', [AdminManualPaymentController::class, 'storeMethod'])->name('payment-methods.store');
                 Route::post('payment-methods/reorder', [AdminManualPaymentController::class, 'reorder'])->name('payment-methods.reorder');

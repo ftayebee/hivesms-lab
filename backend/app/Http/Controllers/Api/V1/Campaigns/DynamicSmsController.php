@@ -16,7 +16,12 @@ use Illuminate\Http\Response;
  */
 class DynamicSmsController extends ApiController
 {
-    public function __construct(private readonly DynamicSmsService $dynamic) {}
+    public function __construct(private readonly DynamicSmsService $dynamic)
+    {
+        if (PHP_SAPI !== 'cli') {
+            set_time_limit(180); // every step reads the whole file, up to 200,000 rows
+        }
+    }
 
     /** @return array<string, mixed> */
     private function input(Request $request): array
@@ -85,7 +90,7 @@ class DynamicSmsController extends ApiController
     {
         ['campaign' => $c, 'launchNow' => $launchNow] = $this->dynamic->submit($this->tenant($request), $this->input($request));
         if ($launchNow) {
-            LaunchCampaignJob::dispatch($c->id);
+            LaunchCampaignJob::start($c);
         }
         $message = $c->status->value === 'PENDING_REVIEW'
             ? "Held for a safety check. We'll notify you as soon as it is cleared."

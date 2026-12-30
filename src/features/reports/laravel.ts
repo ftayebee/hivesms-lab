@@ -96,3 +96,79 @@ export async function getMessage(id: string) {
     events: (m.events ?? []).map((e) => ({ ...e, occurredAt: date(e.occurredAt) })),
   };
 }
+
+// ─── Campaign-grouped reports, detailed campaign report, live report links ───
+
+export type CampaignKindName = "STANDARD" | "DYNAMIC";
+
+export interface ReportCounters {
+  recipients: number;
+  segments: number;
+  /** Net of refunds, BDT with 2 dp. */
+  cost: string;
+  delivered: number;
+  failed: number;
+  pending: number;
+  cancelled: number;
+}
+
+export interface CampaignGroup extends ReportCounters {
+  /** Campaign id, or "api" for API and single sends without a campaign. */
+  key: string;
+  campaign: { id: string; name: string; status: string; kind: CampaignKindName; smsType: SmsType; senderValue: string } | null;
+  shareToken: string | null;
+  firstAt: string | null;
+  lastAt: string | null;
+}
+
+export async function campaignGroups(range: DateRange, f: RawFilters, page: number) {
+  const res = await laravel.get<CampaignGroup[]>("app/reports/campaign-groups", { ...query(range, f), page });
+  return { rows: res.data, total: pageMeta(res.meta).total };
+}
+
+export interface CampaignReportRow {
+  id: string;
+  time: string;
+  to: string;
+  encoding: SmsEncoding;
+  smsType: SmsType;
+  senderValue: string;
+  segments: number;
+  cost: string;
+  refunded: boolean;
+  status: MessageStatus;
+  error: string | null;
+}
+
+export interface CampaignReport {
+  campaign: {
+    id?: string;
+    name: string;
+    status: string;
+    kind: CampaignKindName;
+    smsType: SmsType;
+    senderValue: string;
+    recipientCount: number;
+    skippedCount: number;
+    createdAt: string | null;
+    startedAt: string | null;
+    completedAt: string | null;
+    scheduledAt: string | null;
+  } | null;
+  summary: ReportCounters & { firstAt: string | null; lastAt: string | null };
+  rows: CampaignReportRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  shareToken?: string | null;
+  organization?: string | null;
+}
+
+export async function campaignReport(id: string, page: number, range?: DateRange) {
+  return laravelData<CampaignReport>(`app/reports/campaigns/${encodeURIComponent(id)}`, { ...(range ? rangeToQuery(range) : {}), page });
+}
+
+/** Public, no session: the shared live report behind a link token. */
+export async function liveReport(token: string, page: number) {
+  return laravelData<CampaignReport>(`public/live-reports/${encodeURIComponent(token)}`, { page });
+}

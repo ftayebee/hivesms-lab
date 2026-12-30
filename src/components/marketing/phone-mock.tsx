@@ -14,7 +14,7 @@ export function PhoneMock() {
   return (
     <div className="relative mx-auto w-[17.5rem] sm:w-[19rem]" role="img" aria-label="Phone receiving example SMS messages: a one-time password, a Bangla order update and an opted-in offer">
       {/* Glow */}
-      <div aria-hidden className="absolute -inset-10 -z-10 rounded-full bg-[radial-gradient(closest-side,rgba(45,212,191,0.35),rgba(79,108,255,0.18)_55%,transparent)] blur-2xl" />
+      <div aria-hidden className="absolute -inset-10 -z-10 rounded-full bg-[radial-gradient(closest-side,rgba(0,215,251,0.35),rgba(0,80,248,0.18)_55%,transparent)] blur-2xl" />
 
       <div aria-hidden className="phone-float relative rounded-[2.6rem] border border-white/15 bg-gradient-to-b from-white/[0.14] to-white/[0.04] p-2.5 shadow-[0_40px_120px_-30px_rgba(10,20,80,0.9)] backdrop-blur-xl">
         <div className="relative overflow-hidden rounded-[2.1rem] bg-[#0b1230]">
@@ -34,7 +34,7 @@ export function PhoneMock() {
             {messages.map((m, i) => (
               <li key={i} className="sms-in rounded-2xl border border-white/10 bg-white/[0.07] p-3 backdrop-blur" style={{ "--i": i } as React.CSSProperties}>
                 <div className="flex items-center gap-2">
-                  <span className="grid size-7 place-items-center rounded-full bg-gradient-to-br from-[#4f6cff] to-[#22d3a6] text-[10px] font-bold text-white">
+                  <span className="grid size-7 place-items-center rounded-full bg-gradient-to-br from-[#0050f8] to-[#00c2ee] text-[10px] font-bold text-white">
                     {m.from.slice(0, 2).toUpperCase()}
                   </span>
                   <span className="text-[12px] font-semibold text-white">{m.from}</span>

@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Mail\TransactionalMail;
 use App\Models\Message;
 use App\Models\Organization;
+use App\Models\PaymentMethod;
+use App\Models\SenderId;
 use App\Models\WalletTransaction;
 use App\Models\WhiteLabel;
 use App\Services\Messaging\DeliveryService;
@@ -84,6 +87,7 @@ class WhiteLabelTest extends TestCase
 
         // Not live before approval.
         $this->getJson('/api/v1/public/brand?host=sms.acme-example.com')->assertOk()->assertJsonPath('data', null);
+        $this->getJson('/api/v1/internal/tls-allowed?domain=sms.acme-example.com')->assertNotFound();
 
         $id = WhiteLabel::query()->value('id');
         $this->postJson("/api/v1/admin/white-labels/{$id}/approve", [], $this->staff('ADMIN'))->assertStatus(403);
@@ -95,6 +99,9 @@ class WhiteLabelTest extends TestCase
         $this->getJson('/api/v1/public/brand?host=www.sms.acme-example.com:443')->assertOk()
             ->assertJsonPath('data.brandName', 'Acme SMS')
             ->assertJsonPath('data.supportEmail', 'help@acme-example.com');
+        // Caddy may now issue a certificate for it, and for nothing else.
+        $this->getJson('/api/v1/internal/tls-allowed?domain=sms.acme-example.com')->assertOk();
+        $this->getJson('/api/v1/internal/tls-allowed?domain=evil-example.com')->assertNotFound();
     }
 
     public function test_approval_fails_without_enough_balance_and_nothing_is_charged(): void
@@ -107,6 +114,59 @@ class WhiteLabelTest extends TestCase
         $this->assertSame(0, WalletTransaction::query()->where('reason', 'WHITELABEL_FEE')->count());
     }
 
+    public function test_applying_again_after_a_cancel_or_rejection_is_a_new_request(): void
+    {
+        $a = $this->tenant('0');
+        $this->postJson('/api/v1/app/white-label', $this->application(), $a['headers'])->assertCreated();
+        $id = WhiteLabel::query()->value('id');
+        $firstSubmitted = WhiteLabel::query()->value('createdAt');
+
+        $this->travel(3)->hours();
+        $this->postJson("/api/v1/admin/white-labels/{$id}/reject", ['note' => 'Domain not pointed yet'], $this->staff('SUPER_ADMIN'))->assertOk();
+        $this->postJson('/api/v1/app/white-label', $this->application(['brandName' => 'Acme Two', 'supportPhone' => '']), $a['headers'])->assertCreated()
+            ->assertJsonPath('data.status', 'PENDING')
+            ->assertJsonPath('data.brandName', 'Acme Two')
+            ->assertJsonPath('data.supportPhone', null)
+            ->assertJsonPath('data.reviewNote', null);
+        $wl = WhiteLabel::query()->findOrFail($id);
+        $this->assertTrue($wl->createdAt->greaterThan($firstSubmitted), 'the new request shows the time it was submitted');
+        $this->assertNull($wl->reviewedAt);
+
+        $this->travel(1)->hours();
+        $this->postJson('/api/v1/app/white-label/cancel', [], $a['headers'])->assertOk();
+        $cancelledAt = WhiteLabel::query()->findOrFail($id)->createdAt;
+        $this->travel(1)->hours();
+        $this->postJson('/api/v1/app/white-label', $this->application(), $a['headers'])->assertCreated();
+        $this->assertTrue(WhiteLabel::query()->findOrFail($id)->createdAt->greaterThan($cancelledAt));
+    }
+
+    public function test_emails_to_reseller_customers_carry_the_reseller_brand_and_domain_only(): void
+    {
+        config(['smsflow.frontend_url' => 'https://smsflow.bd', 'smsflow.site.name' => 'SMSFLOW BD']);
+        $this->liveReseller();
+        Mail::fake(); // only the customer's own emails from here
+        $this->registerOn('sms.acme-example.com');
+
+        $sent = Mail::queued(TransactionalMail::class);
+        $this->assertNotEmpty($sent);
+        foreach ($sent as $mail) {
+            $body = $mail->htmlBody.$mail->plain.$mail->mailSubject;
+            $this->assertStringNotContainsString('SMSFLOW', $body, $mail->tag);
+            $this->assertStringNotContainsString('smsflow.bd', $body, $mail->tag);
+            $this->assertSame('Acme SMS', $mail->fromName);
+            $this->assertSame('help@acme-example.com', $mail->replyToAddress);
+        }
+        $verify = $sent->first(fn ($m) => $m->tag === 'verify-email');
+        $this->assertStringContainsString('https://sms.acme-example.com/verify-email?token=', $verify->htmlBody);
+
+        // Our own customers keep our brand.
+        Mail::fake();
+        $this->registerOn('smsflow.bd', 'own@example.com', '01812345679');
+        $own = Mail::queued(TransactionalMail::class)->first(fn ($m) => $m->tag === 'verify-email');
+        $this->assertNull($own->fromName);
+        $this->assertStringContainsString('https://smsflow.bd/verify-email?token=', $own->htmlBody);
+    }
+
     public function test_prices_below_our_price_platform_domains_and_taken_domains_are_refused(): void
     {
         $a = $this->tenant('0');
@@ -117,6 +177,50 @@ class WhiteLabelTest extends TestCase
         $b = $this->tenant('0');
         $this->postJson('/api/v1/app/white-label', $this->application(['domain' => 'app.localhost.com']), $b['headers'])->assertStatus(409);
         $this->postJson('/api/v1/app/white-label', $this->application(['domain' => 'not a domain']), $b['headers'])->assertStatus(422);
+    }
+
+    public function test_resellers_share_any_of_their_sender_ids_with_any_of_their_customers(): void
+    {
+        $reseller = $this->liveReseller('100');
+        $karim = $this->registerOn('sms.acme-example.com');
+        $rahim = $this->registerOn('sms.acme-example.com', 'rahim@example.com', '01812345679');
+        $mk = fn (string $org, string $value, string $status) => SenderId::query()->forceCreate(['organizationId' => $org, 'value' => $value, 'type' => 'NON_MASKING', 'status' => $status, 'purpose' => 'x', 'documents' => []]);
+        $a = $mk($reseller['org']->id, '8809617641891', 'APPROVED');
+        $b = $mk($reseller['org']->id, '8809617641892', 'APPROVED');
+        $pending = $mk($reseller['org']->id, '8809617641893', 'PENDING');
+        $this->getJson('/api/v1/app/white-label/sender-ids', $reseller['headers'])->assertOk()->assertJsonCount(2, 'data');
+
+        // Both IDs to Karim, one of them to Rahim too.
+        $share = fn (array $c, array $ids) => $this->putJson("/api/v1/app/white-label/customers/{$c['orgId']}/sender-ids", ['senderIds' => $ids], $reseller['headers']);
+        $share($karim, [$a->id, $b->id])->assertOk()->assertJsonPath('data.shared', ['8809617641891', '8809617641892']);
+        $share($rahim, [$b->id])->assertOk();
+        $share($karim, [$pending->id])->assertStatus(422);
+        $this->assertSame(1, SenderId::query()->where('organizationId', $karim['orgId'])->where('status', 'APPROVED')->where('isDefault', true)->count());
+        $listed = collect($this->getJson('/api/v1/app/white-label/customers', $reseller['headers'])->assertOk()->json('data'))->keyBy('id');
+        $this->assertEqualsCanonicalizing([$a->id, $b->id], $listed[$karim['orgId']]['sharedSenderIds']);
+        $this->assertSame([$b->id], $listed[$rahim['orgId']]['sharedSenderIds']);
+
+        // A customer cannot share, and another reseller cannot reach these customers.
+        $share = fn (array $c, array $ids, array $headers) => $this->putJson("/api/v1/app/white-label/customers/{$c['orgId']}/sender-ids", ['senderIds' => $ids], $headers);
+        $share($rahim, [$b->id], $karim['headers'])->assertStatus(404);
+        $share($rahim, [], $this->tenant()['headers'])->assertStatus(404);
+
+        // Karim sends with the second one.
+        $karimOrg = Organization::query()->find($karim['orgId']);
+        $this->postJson('/api/v1/app/white-label/customers/'.$karim['orgId'].'/balance', ['direction' => 'CREDIT', 'amount' => '20'], $reseller['headers'])->assertOk();
+        $key = $this->apiKey($karimOrg);
+        $this->postJson('/api/v1/sms/send', ['to' => '01712345678', 'message' => 'hi', 'sender_id' => '8809617641892'], $key['headers'])->assertStatus(202);
+
+        // Taking one away suspends it for Karim only.
+        $share($karim, [$a->id], $reseller['headers'])->assertOk()->assertJsonPath('data.removed', ['8809617641892']);
+        $this->postJson('/api/v1/sms/send', ['to' => '01712345678', 'message' => 'hi', 'sender_id' => '8809617641892'], $key['headers'])->assertStatus(422)->assertJsonPath('error.code', 'SENDER_ID_NOT_APPROVED');
+        $this->assertSame('APPROVED', SenderId::query()->where('organizationId', $rahim['orgId'])->where('value', '8809617641892')->value('status')->value);
+        $this->assertTrue((bool) SenderId::query()->where('organizationId', $karim['orgId'])->where('value', '8809617641891')->value('isDefault'));
+
+        // When the reseller loses a sender ID, every customer it was shared with loses it too.
+        $b->refresh()->forceFill(['status' => 'SUSPENDED'])->save();
+        $this->assertSame('SUSPENDED', SenderId::query()->where('organizationId', $rahim['orgId'])->where('value', '8809617641892')->value('status')->value);
+        $this->assertSame('APPROVED', SenderId::query()->where('organizationId', $karim['orgId'])->where('value', '8809617641891')->value('status')->value);
     }
 
     public function test_reseller_customers_pay_reseller_prices_and_the_reseller_pays_ours(): void
@@ -202,6 +306,13 @@ class WhiteLabelTest extends TestCase
         $customer = $this->registerOn('sms.acme-example.com');
         $this->postJson('/api/v1/app/payments', ['amount' => '500', 'provider' => 'mock'], $customer['headers'])->assertStatus(403)
             ->assertJsonPath('error.message', 'Your balance is managed by Acme SMS. Contact them to add balance.');
+
+        // Our manual receiving accounts are not even shown to them; our own customers still see them.
+        config(['smsflow.features.manual_topups' => true]);
+        $method = PaymentMethod::query()->forceCreate(['type' => 'BKASH', 'displayName' => 'Our bKash', 'accountNumber' => '01700000000', 'minAmount' => 500, 'maxAmount' => 50000]);
+        $this->getJson('/api/v1/app/payment-methods', $customer['headers'])->assertOk()->assertJsonCount(0, 'data.methods');
+        $this->getJson("/api/v1/app/payment-methods/{$method->id}/qr", $customer['headers'])->assertNotFound();
+        $this->getJson('/api/v1/app/payment-methods', $this->tenant()['headers'])->assertOk()->assertJsonCount(1, 'data.methods');
     }
 
     public function test_everything_is_off_without_the_feature_switch(): void

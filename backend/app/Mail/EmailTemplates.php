@@ -15,14 +15,49 @@ final class EmailTemplates
         return htmlspecialchars($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 
+    /** @var array{name: string, baseUrl: string, supportEmail: ?string}|null brand of the email being rendered (EmailBrand) */
+    private static ?array $brand = null;
+
+    /**
+     * Renders emails in a reseller's brand (null: ours). Links, names and contact details inside
+     * $render follow it.
+     *
+     * @template T
+     *
+     * @param  array{name: string, baseUrl: string, supportEmail: ?string}|null  $brand
+     * @param  callable(): T  $render
+     * @return T
+     */
+    public static function withBrand(?array $brand, callable $render): mixed
+    {
+        $previous = self::$brand;
+        self::$brand = $brand;
+        try {
+            return $render();
+        } finally {
+            self::$brand = $previous;
+        }
+    }
+
+    /** Where links in the email point: the reseller's domain or our site. */
+    public static function baseUrl(): string
+    {
+        return rtrim(self::$brand['baseUrl'] ?? (string) config('smsflow.frontend_url'), '/');
+    }
+
     private static function url(string $path): string
     {
-        return config('smsflow.frontend_url').$path;
+        return self::baseUrl().$path;
     }
 
     private static function site(): string
     {
-        return (string) config('smsflow.site.name');
+        return self::$brand['name'] ?? (string) config('smsflow.site.name');
+    }
+
+    private static function supportEmail(): string
+    {
+        return self::$brand ? (string) (self::$brand['supportEmail'] ?? '') : (string) config('smsflow.site.support_email');
     }
 
     /**
@@ -34,22 +69,22 @@ final class EmailTemplates
     {
         $e = fn (string $s) => self::esc($s);
         $rowsHtml = $rows ? '<table role="presentation" style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px">'.implode('', array_map(
-            fn ($r) => '<tr><td style="padding:8px 0;color:#52607A;border-bottom:1px solid #E2E7EF">'.$e($r[0]).'</td><td style="padding:8px 0;text-align:right;color:#0E1A36;border-bottom:1px solid #E2E7EF;font-weight:600">'.$e($r[1]).'</td></tr>',
+            fn ($r) => '<tr><td style="padding:8px 0;color:#52607A;border-bottom:1px solid #E2E7EF">'.$e($r[0]).'</td><td style="padding:8px 0;text-align:right;color:#051B47;border-bottom:1px solid #E2E7EF;font-weight:600">'.$e($r[1]).'</td></tr>',
             $rows,
         )).'</table>' : '';
-        $ctaHtml = $cta ? '<p style="margin:24px 0"><a href="'.$e($cta['url']).'" style="background:#1E3FA8;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600;display:inline-block">'.$e($cta['label']).'</a></p><p style="font-size:12px;color:#52607A">If the button does not work, copy this link:<br><span style="word-break:break-all">'.$e($cta['url']).'</span></p>' : '';
+        $ctaHtml = $cta ? '<p style="margin:24px 0"><a href="'.$e($cta['url']).'" style="background:#0050F8;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600;display:inline-block">'.$e($cta['label']).'</a></p><p style="font-size:12px;color:#52607A">If the button does not work, copy this link:<br><span style="word-break:break-all">'.$e($cta['url']).'</span></p>' : '';
         $paras = implode('', array_map(fn ($p) => '<p style="font-size:15px;line-height:1.6;margin:0 0 12px">'.$e($p).'</p>', $paragraphs));
         $foot = $footnote ? '<p style="font-size:13px;color:#52607A;margin-top:24px">'.$e($footnote).'</p>' : '';
         $site = self::site();
         $html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>'.$e($heading).'</title></head>'
-            .'<body style="margin:0;background:#F6F8FB;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#0E1A36">'
+            .'<body style="margin:0;background:#F6F8FB;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#051B47">'
             .'<span style="display:none;max-height:0;overflow:hidden">'.$e($preheader).'</span>'
             .'<table role="presentation" width="100%" style="padding:32px 16px"><tr><td align="center">'
             .'<table role="presentation" width="100%" style="max-width:560px;background:#ffffff;border:1px solid #E2E7EF;border-radius:12px;padding:32px"><tr><td>'
-            .'<p style="font-weight:700;font-size:16px;color:#1E3FA8;margin:0 0 24px">'.$e($site).'</p>'
+            .'<p style="font-weight:700;font-size:16px;color:#0050F8;margin:0 0 24px">'.$e($site).'</p>'
             .'<h1 style="font-size:20px;margin:0 0 16px">'.$e($heading).'</h1>'.$paras.$rowsHtml.$ctaHtml.$foot
             .'</td></tr></table>'
-            .'<p style="font-size:12px;color:#52607A;margin-top:16px">'.$e((string) config('smsflow.site.legal_name')).' · '.$e((string) config('smsflow.site.address')).'<br>You received this email because of activity on your '.$e($site).' account.</p>'
+            .'<p style="font-size:12px;color:#52607A;margin-top:16px">'.(self::$brand ? '' : $e((string) config('smsflow.site.legal_name')).' · '.$e((string) config('smsflow.site.address')).'<br>').'You received this email because of activity on your '.$e($site).' account.</p>'
             .'</td></tr></table></body></html>';
         $text = implode("\n", array_merge(
             [$heading, ''],
@@ -65,7 +100,8 @@ final class EmailTemplates
 
     private static function make(string $subject, string $tag, array $body): array
     {
-        return ['subject' => $subject, 'html' => $body['html'], 'text' => $body['text'], 'tag' => $tag];
+        return ['subject' => $subject, 'html' => $body['html'], 'text' => $body['text'], 'tag' => $tag]
+            + (self::$brand ? ['fromName' => self::$brand['name'], 'replyTo' => self::$brand['supportEmail']] : []);
     }
 
     public static function welcome(string $name): array
@@ -93,7 +129,7 @@ final class EmailTemplates
     {
         return self::make('Your password was changed', 'password-changed', self::layout('Your password was changed.', 'Your password was changed', [
             "Hi {$name}, the password for your account was just changed and other sessions were signed out.",
-        ], null, 'If this was not you, reset your password immediately and contact '.config('smsflow.site.support_email').'.'));
+        ], null, 'If this was not you, reset your password immediately and contact '.(self::supportEmail() ?: 'support').'.'));
     }
 
     public static function invitation(string $orgName, string $inviterName, string $roleName, string $link): array
@@ -127,7 +163,9 @@ final class EmailTemplates
         return self::make("Campaign completed: {$d['name']}", 'campaign-completed', self::layout("{$d['name']} finished sending.", "Campaign completed: {$d['name']}", [
             'Your campaign has finished sending. Delivery reports may continue to arrive for a while.',
         ], ['label' => 'View report', 'url' => self::url("/dashboard/campaigns/{$d['campaignId']}")], null, [
-            ['Recipients', (string) $d['recipients']], ['Delivered', (string) $d['delivered']], ['Failed', (string) $d['failed']], ['Cost', $d['cost']],
+            ['Recipients', (string) $d['recipients']],
+            ...(($d['skipped'] ?? 0) > 0 ? [['Skipped', (string) $d['skipped']]] : []),
+            ['Delivered', (string) $d['delivered']], ['Failed', (string) $d['failed']], ['Cost', $d['cost']],
         ]));
     }
 
