@@ -9,6 +9,7 @@ import { formatBDT, formatDateTime } from "@/lib/format";
 import { formatBdPhone } from "@/lib/phone";
 import { getT } from "@/i18n/server";
 import { getMessage } from "@/features/reports/messages";
+import { reportCards } from "@/features/reports/cards";
 import { laravelPage } from "@/lib/laravel-api";
 
 export const metadata = { title: "Message details" };
@@ -19,7 +20,7 @@ export default async function MessagePage({ params }: PageProps<"/dashboard/repo
   const { id } = await params;
   const { ctx, allowed } = await tenantWithPermission("reports:read");
   if (!allowed) return <PermissionDenied permission="reports:read" />;
-  const { t } = await getT();
+  const [{ t }, cards] = await Promise.all([getT(), laravelPage(() => reportCards())]);
   let m;
   try {
     m = await laravelPage(() => getMessage(ctx, id));
@@ -45,7 +46,7 @@ export default async function MessagePage({ params }: PageProps<"/dashboard/repo
                 ["Source", m.campaign ? "Campaign" : m.source === "API" ? `API${m.apiKey ? ` (${m.apiKey.name})` : ""}` : m.source === "IMPORT" ? "Imported report" : "Dashboard"],
                 ["Encoding", m.encoding === "GSM7" ? "GSM-7" : "Unicode"],
                 ["Segments", String(m.segments)],
-                ["Cost", `${formatBDT(m.cost.toString())}${m.refundedAt ? " (refunded)" : ""}`],
+                ...(cards.cost ? [["Cost", `${formatBDT(m.cost.toString())}${m.refundedAt ? " (refunded)" : ""}`]] : []),
                 ["Operator (prefix)", m.operator ?? "-"],
                 ["Reference", m.clientReference ?? "-"],
                 ["Message ID", m.id],

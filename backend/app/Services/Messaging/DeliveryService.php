@@ -26,7 +26,10 @@ use Illuminate\Support\Str;
  * mid-request). It stays charged, is never resent and is only refunded when a staff member
  * resolves it as failed with an explicit refund (refund => true).
  *
- * Terminal statuses never change, so late or replayed provider events cannot overwrite a final
+ * One exception: a delivery assumed on acceptance (admin setting, providers without delivery reports)
+ * is corrected by a real failure report, unless a real delivery report came first.
+ *
+ * Terminal statuses otherwise never change, so late or replayed provider events cannot overwrite a final
  * result. Every received event is stored in message_events under a unique dedupeKey — that is
  * what makes webhook and poll processing idempotent: a duplicate event changes nothing, never
  * double-counts a delivery and never refunds twice.
@@ -54,6 +57,17 @@ class DeliveryService
         private readonly WalletService $wallet,
         private readonly OutboundWebhookService $webhooks,
     ) {}
+
+    /** Event key of a delivery that was assumed when the provider accepted the message. */
+    public static function assumedKey(string $messageId): string
+    {
+        return "accepted-delivered:{$messageId}";
+    }
+
+    private function deliveryWasOnlyAssumed(string $messageId): bool
+    {
+        return MessageEvent::query()->where('messageId', $messageId)->where('status', 'DELIVERED')->pluck('dedupeKey')->all() === [self::assumedKey($messageId)];
+    }
 
     /**
      * @param  array{messageId: string, status: string, source: string, dedupeKey: string, occurredAt?: ?CarbonImmutable, providerStatus?: ?string, errorCode?: ?string, description?: ?string, provider?: ?string, providerMessageId?: ?string, payload?: mixed, refund?: ?bool, fields?: array<string, mixed>}  $u
@@ -91,7 +105,8 @@ class DeliveryService
                 return 'duplicate';
             }
             $previous = $locked->status;
-            if (! in_array($previous, self::ALLOWED_FROM[$u['status']] ?? [], true)) {
+            $corrects = $previous === 'DELIVERED' && in_array($u['status'], ['FAILED', 'REJECTED'], true) && $this->deliveryWasOnlyAssumed($u['messageId']);
+            if (! $corrects && ! in_array($previous, self::ALLOWED_FROM[$u['status']] ?? [], true)) {
                 return 'stale';
             }
 
@@ -126,6 +141,7 @@ class DeliveryService
             }
             if ($isFailure) {
                 $data['failedAt'] = $ts;
+                $data['deliveredAt'] = null;
             }
             Message::query()->whereKey($u['messageId'])->update($data);
             $msg = Message::query()->findOrFail($u['messageId'], ['id', 'organizationId', 'campaignId', 'to', 'segments', 'cost', 'wholesaleCost', 'refundedAt', 'errorCode', 'errorMessage', 'clientReference']);
@@ -163,6 +179,9 @@ class DeliveryService
                 }
                 if ($u['status'] === 'DELIVERED') {
                     $inc[] = 'deliveredCount = deliveredCount + 1';
+                }
+                if ($corrects) {
+                    $inc[] = 'deliveredCount = GREATEST(deliveredCount - 1, 0)';
                 }
                 if ($isFailure) {
                     $inc[] = 'failedCount = failedCount + 1';

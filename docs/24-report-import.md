@@ -24,20 +24,25 @@ The menu entry is **Admin → Report import**.
 
 | Column | Required | Notes |
 | --- | --- | --- |
-| Sender ID | yes | Masking name or number, max 20 characters. All digits → non-masking, otherwise masking. |
-| Mobile Number | yes | Bangladesh mobile, any common format (01…, 8801…, +880…). |
-| Message | yes | The SMS text, max 2,000 characters. Segments and encoding are calculated. |
-| Sent At | yes | Asia/Dhaka time unless an offset is given. `2026-11-20 14:30`, `2026-11-20 14:30:00`, `20/11/2026 2:30 PM`, `20-11-2026 14:30`, `20 Nov 2026 14:30`, ISO-8601 and Excel date numbers are accepted. Day/month order is always **day first** for `/`, `-` and `.` dates. |
-| Status | no | Delivered (default when empty), Sent, Failed, Rejected, Expired. Common synonyms (success, submitted, undelivered…) are recognised. |
-| SMS Type | no | Transactional (default) or Promotional. |
-| Delivered At | no | Defaults to Sent At for delivered rows. |
-| Error | no | Failure reason shown on the message. |
-| Reference | no | Stored as the client reference. |
-| Cost | no | BDT for this SMS. When empty: segments × the customer's plan rate (failed/rejected/expired rows cost 0 while the SMS policy refunds failed messages). |
+| DATETIME | yes | When it was sent. Asia/Dhaka time unless an offset is given. `2026-11-20 14:30`, `2026-11-20 14:30:00`, `20/11/2026 2:30 PM`, `20-11-2026 14:30`, `20 Nov 2026 14:30`, ISO-8601 and Excel date numbers are accepted. Day/month order is always **day first** for `/`, `-` and `.` dates. |
+| RECIPIENT NUMBER | yes | Bangladesh mobile, any common format (01…, 8801…, +880…). The spelling `RECEIPIENT NUMBER` works too. |
+| MESSAGE FORMAT | no | `Text` or `Unicode`. `Unicode` marks the message as Unicode; anything else, or empty, is worked out from the message (Bangla is always Unicode). |
+| TAG | no | `Transactional` (default) or `Promotional` sets the SMS type, which decides the rate. Any other tag is kept as the message's reference. |
+| SENDER ID | yes | Masking name or number, max 20 characters. All digits → non-masking, otherwise masking. |
+| SEGMENT | no | Whole number, 1 to 50. Stored and charged as given; when empty it is counted from the message. |
+| STATUS | no | Delivered (default when empty), Sent, Failed, Rejected, Expired. Common synonyms (success, submitted, undelivered…) are recognised. |
+| MESSAGE | yes | The SMS text, max 2,000 characters. |
+
+The cost of a row is segments × the customer's plan rate (failed/rejected/expired rows cost 0 while
+the SMS policy refunds failed messages).
+
+Columns of the earlier template still work when present: `SMS Type`, `Delivered At`, `Error`,
+`Reference` (used instead of the tag) and `Cost` (BDT for this SMS, instead of the plan rate).
 
 Header names are matched case-insensitively and ignore spaces, `_` and `-`; common alternatives
 work too (`Phone`, `Number`, `SMS`, `Text`, `Date`, `Time`, `Sender`, `Mask`, `Price`…). Comma,
-semicolon and tab separated files are accepted. Limits: 10 MB and 50,000 rows per file.
+semicolon and tab separated files are accepted. Limits: 50 MB and 200,000 rows per file
+(`uploads.csv_max_*` in `backend/config/smsflow.php`).
 
 ## Flow
 
@@ -55,7 +60,7 @@ have enough balance the import is refused; top up first or import without chargi
 ## What gets stored
 
 * One `messages` row per valid CSV row with `source = IMPORT`, the final status, `createdAt` /
-  `submittedAt` = Sent At, and one `message_events` row ("Imported from report"). Imported messages
+  `submittedAt` = DATETIME, and one `message_events` row ("Imported from report"). Imported messages
   have no provider and are never `QUEUED`, so the worker never sends them and delivery polling
   ignores them.
 * One `report_imports` row (file name, SHA-256, counts, cost, whether it was charged, wallet

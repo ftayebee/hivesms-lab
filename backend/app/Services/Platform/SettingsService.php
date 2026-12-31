@@ -165,6 +165,21 @@ class SettingsService
         ];
     }
 
+    /** Count accepted messages as delivered when the provider sends no delivery reports. */
+    public function acceptedAsDelivered(): bool
+    {
+        return (bool) ($this->readRaw('reports.acceptedAsDelivered')['enabled'] ?? config('smsflow.accepted_as_delivered'));
+    }
+
+    /** @return array<string, bool> report card => shown to customers */
+    public function reportCards(): array
+    {
+        $d = config('smsflow.report_cards');
+        $o = $this->readRaw('reports.display');
+
+        return array_map('boolval', array_merge($d, is_array($o) ? array_intersect_key($o, $d) : []));
+    }
+
     /** @return array{proofMaxBytes: int, maxOpenRequestsPerOrganization: int, suspiciousAmount: int} */
     public function manualPaymentPolicy(): array
     {

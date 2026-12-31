@@ -8,6 +8,7 @@ use App\Models\Campaign;
 use App\Models\Message;
 use App\Models\WalletTransaction;
 use App\Services\Platform\AuditLogger;
+use App\Services\Platform\SettingsService;
 use App\Support\Csv;
 use App\Support\DateRange;
 use App\Support\Dhaka;
@@ -30,7 +31,7 @@ class ReportService
 
     private const FAILED = ['FAILED', 'REJECTED', 'EXPIRED', 'CANCELLED'];
 
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(private readonly AuditLogger $audit, private readonly SettingsService $settings) {}
 
     /**
      * Normalises report filters from query input.
@@ -209,14 +210,15 @@ class ReportService
     public function exportMessages(TenantContext $ctx, DateRange $range, array $f, callable $write): void
     {
         $ctx->requirePermission('reports:export');
-        $write(Csv::bom().Csv::line(['created_at', 'phone', 'status', 'type', 'source', 'sender_id', 'campaign', 'segments', 'encoding', 'cost_bdt', 'refunded', 'operator', 'error', 'submitted_at', 'delivered_at', 'failed_at', 'reference', 'message_id', 'provider_reference', 'provider_code', 'batch']));
+        $showCost = $this->settings->reportCards()['cost'];
+        $write(Csv::bom().Csv::line(['created_at', 'phone', 'status', 'type', 'source', 'sender_id', 'campaign', 'segments', 'encoding', ...($showCost ? ['cost_bdt'] : []), 'refunded', 'operator', 'error', 'submitted_at', 'delivered_at', 'failed_at', 'reference', 'message_id', 'provider_reference', 'provider_code', 'batch']));
         $count = 0;
-        $this->messageQuery($ctx, $range, $f)->with('campaign:id,name')->chunkById(5000, function ($rows) use ($write, &$count) {
+        $this->messageQuery($ctx, $range, $f)->with('campaign:id,name')->chunkById(5000, function ($rows) use ($write, &$count, $showCost) {
             $out = '';
             foreach ($rows as $m) {
                 $out .= Csv::line([
                     $m->createdAt, $m->to, $m->status->value, $m->smsType->value, $m->source->value, $m->senderValue, $m->campaign?->name, $m->segments,
-                    $m->encoding->value, Money::round((string) $m->cost, 2), $m->refundedAt ? 'yes' : 'no', $m->operator, $m->errorMessage,
+                    $m->encoding->value, ...($showCost ? [Money::round((string) $m->cost, 2)] : []), $m->refundedAt ? 'yes' : 'no', $m->operator, $m->errorMessage,
                     $m->submittedAt, $m->deliveredAt, $m->failedAt, $m->clientReference, $m->id, $m->providerMessageId, $m->providerStatusCode, $m->batchNumber,
                 ]);
                 $count++;

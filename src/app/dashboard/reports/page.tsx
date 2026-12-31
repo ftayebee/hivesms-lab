@@ -17,6 +17,7 @@ import { getT } from "@/i18n/server";
 import { parseRange } from "@/features/reports/range";
 import { reportFiltersSchema } from "@/features/reports/messages";
 import { loadReportsPage } from "@/features/reports/page-data";
+import { reportCards } from "@/features/reports/cards";
 import { laravelPage } from "@/lib/laravel-api";
 import { campaignGroups } from "@/features/reports/laravel";
 import { ReportRowActions } from "@/features/reports/components/report-actions";
@@ -32,7 +33,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/dashboar
   const rawFilters = reportFiltersSchema.parse(sp);
   const page = parsePage(sp.page);
 
-  const [{ totals, daily, operators, failures, campaigns, senders }, groups] = await laravelPage(() => Promise.all([loadReportsPage(ctx, range, rawFilters, page), campaignGroups(range, rawFilters, page)]));
+  const [{ totals, daily, operators, failures, campaigns, senders }, groups, cards] = await laravelPage(() => Promise.all([loadReportsPage(ctx, range, rawFilters, page), campaignGroups(range, rawFilters, page), reportCards()]));
   const canShare = can(ctx, "reports:export");
   const rangeQs = new URLSearchParams(Object.entries(sp).filter(([k, v]) => typeof v === "string" && ["range", "from", "to"].includes(k)) as [string, string][]).toString();
   const statusLabel = (s: string) => t.status[s as keyof typeof t.status] ?? s;
@@ -107,12 +108,12 @@ export default async function ReportsPage({ searchParams }: PageProps<"/dashboar
         </div>
       </form>
 
-      <section aria-label="Totals" className="grid grid-cols-2 gap-4 md:grid-cols-5">
-        <StatsCard label="Total" value={formatNumber(totals.total)} icon={Sigma} hint={`${formatNumber(totals.segments)} segments`} />
-        <StatsCard label="Sent" value={formatNumber(totals.total - totals.queued)} icon={Send} hint="Left the queue" />
-        <StatsCard label="Delivered" value={formatNumber(totals.delivered)} icon={CheckCheck} tone="success" hint={totals.deliveryRate === null ? "-" : `${formatPercent(totals.deliveryRate)} rate`} />
-        <StatsCard label="Failed" value={formatNumber(totals.failed)} icon={CircleAlert} tone="danger" />
-        <StatsCard label="Pending" value={formatNumber(totals.pending)} icon={Clock} tone="primary" />
+      <section aria-label="Totals" className="grid grid-cols-2 gap-4 md:auto-cols-fr md:grid-flow-col md:grid-cols-none">
+        {cards.recipients && <StatsCard label="Total" value={formatNumber(totals.total)} icon={Sigma} hint={`${formatNumber(totals.segments)} segments`} />}
+        {cards.accepted && <StatsCard label="Sent" value={formatNumber(totals.total - totals.queued)} icon={Send} hint="Left the queue" />}
+        {cards.delivered && <StatsCard label="Delivered" value={formatNumber(totals.delivered)} icon={CheckCheck} tone="success" hint={totals.deliveryRate === null ? "-" : `${formatPercent(totals.deliveryRate)} rate`} />}
+        {cards.failed && <StatsCard label="Failed" value={formatNumber(totals.failed)} icon={CircleAlert} tone="danger" />}
+        {cards.pending && <StatsCard label="Pending" value={formatNumber(totals.pending)} icon={Clock} tone="primary" />}
       </section>
 
       {totals.total === 0 ? (
@@ -187,8 +188,8 @@ export default async function ReportsPage({ searchParams }: PageProps<"/dashboar
                 <caption className="sr-only">Reports grouped by campaign</caption>
                 <thead className="bg-surface/70">
                   <tr>
-                    {["Campaign", "Sender ID", "Recipients", "Delivery", "Total cost", ""].map((h, i) => (
-                      <th key={h || i} scope="col" className={`h-10 whitespace-nowrap border-y border-border px-4 text-xs font-medium text-muted-foreground ${i >= 2 && i <= 4 ? "text-right" : "text-left"}`}>
+                    {["Campaign", "Sender ID", "Recipients", "Delivery", ...(cards.cost ? ["Total cost"] : []), ""].map((h, i) => (
+                      <th key={h || i} scope="col" className={`h-10 whitespace-nowrap border-y border-border px-4 text-xs font-medium text-muted-foreground ${i >= 2 && h ? "text-right" : "text-left"}`}>
                         {h || <span className="sr-only">Actions</span>}
                       </th>
                     ))}
@@ -226,7 +227,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/dashboar
                           </div>
                           <Progress className="mt-1.5" value={g.delivered} max={Math.max(1, done + g.pending)} label={`${g.campaign?.name ?? "API"} delivered share`} tone="success" />
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular">{formatBDT(g.cost)}</td>
+                        {cards.cost && <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular">{formatBDT(g.cost ?? 0)}</td>}
                         <td className="px-4 py-3">
                           <ReportRowActions
                             viewHref={g.campaign ? `/dashboard/reports/campaigns/${g.campaign.id}` : `/dashboard/reports/campaigns/api${rangeQs ? `?${rangeQs}` : ""}`}

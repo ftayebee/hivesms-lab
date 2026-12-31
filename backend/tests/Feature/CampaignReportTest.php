@@ -24,6 +24,7 @@ class CampaignReportTest extends TestCase
 
     public function test_reports_are_grouped_by_campaign_with_counts_and_cost_and_a_detailed_view(): void
     {
+        config(['smsflow.report_cards.cost' => true]); // hidden unless an admin shows it (ReportDisplayTest)
         $t = $this->tenant('10');
         $a = $this->launch($t, 'Alpha', "01712345671\n01712345672\n01712345673");
         $b = $this->launch($t, 'Beta', '01712345674');
@@ -49,7 +50,7 @@ class CampaignReportTest extends TestCase
         $this->postJson("/api/v1/app/campaigns/{$a}/share", [], $other['headers'])->assertStatus(404);
     }
 
-    public function test_live_report_links_are_read_only_masked_and_revocable(): void
+    public function test_live_report_links_are_read_only_and_revocable(): void
     {
         $t = $this->tenant('10');
         $id = $this->launch($t, 'Shared', "01712345671\n01712345672");
@@ -61,8 +62,9 @@ class CampaignReportTest extends TestCase
         $live = $this->getJson("/api/v1/public/live-reports/{$token}")->assertOk()
             ->assertJsonPath('data.campaign.name', 'Shared')->assertJsonPath('data.summary.recipients', 2)->json('data');
         $this->assertArrayNotHasKey('id', $live['campaign']);
-        $this->assertStringContainsString('****', $live['rows'][0]['to']);
+        $this->assertEqualsCanonicalizing(['+8801712345671', '+8801712345672'], array_column($live['rows'], 'to'));
         $this->assertNull($live['rows'][0]['error']);
+        $this->assertSame('Hello there', $live['rows'][0]['message']);
 
         $this->deleteJson("/api/v1/app/campaigns/{$id}/share", [], $t['headers'])->assertOk();
         $this->assertNull(Campaign::query()->findOrFail($id)->shareToken);

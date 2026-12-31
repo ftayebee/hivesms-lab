@@ -51,7 +51,7 @@ class ReportImportTest extends TestCase
         $orgId = $t['org']->id;
 
         $tpl = $this->get('/api/v1/admin/report-imports/template', $sa)->assertOk();
-        $this->assertStringContainsString('Sender ID,', str_replace('"', '', $tpl->getContent()));
+        $this->assertSame('DATETIME,RECIPIENT NUMBER,MESSAGE FORMAT,TAG,SENDER ID,SEGMENT,STATUS,MESSAGE', strtok(str_replace(["\u{FEFF}", '"'], '', $tpl->getContent()), "\r\n"));
 
         $preview = $this->post('/api/v1/admin/report-imports/preview', ['organizationId' => $orgId, 'file' => $this->csv($this->sample())], $sa + ['Accept' => 'application/json'])
             ->assertOk()->json('data');
@@ -127,7 +127,7 @@ class ReportImportTest extends TestCase
         $sa = $this->staff('SUPER_ADMIN');
         $bad = UploadedFile::fake()->createWithContent('r.csv', "Phone,Text\r\n01712345678,Hi\r\n");
         $this->post('/api/v1/admin/report-imports/preview', ['organizationId' => $t['org']->id, 'file' => $bad], $sa + ['Accept' => 'application/json'])
-            ->assertStatus(422)->assertJsonPath('error.message', 'The file is missing the columns Sender ID, Sent At. Download the template to see the expected columns.');
+            ->assertStatus(422)->assertJsonPath('error.message', 'The file is missing the columns SENDER ID, DATETIME. Download the template to see the expected columns.');
 
         config(['smsflow.features.report_import' => false]);
         $this->getJson('/api/v1/admin/report-imports', $sa)->assertStatus(403)->assertJsonPath('error.code', 'FEATURE_DISABLED');
@@ -147,5 +147,90 @@ class ReportImportTest extends TestCase
         $this->assertSame('SUBMITTED', ReportImportService::parseStatus('Sent'));
         $this->assertSame('FAILED', ReportImportService::parseStatus('UNDELIVERED'));
         $this->assertNull(ReportImportService::parseStatus('Queued'));
+    }
+
+    private function preview(array $sa, array $t, string $csv): array
+    {
+        return $this->post('/api/v1/admin/report-imports/preview', ['organizationId' => $t['org']->id, 'file' => UploadedFile::fake()->createWithContent('r.csv', $csv)], $sa + ['Accept' => 'application/json'])
+            ->assertOk()->json('data');
+    }
+
+    private function import(array $sa, array $t, string $csv)
+    {
+        return $this->post('/api/v1/admin/report-imports', ['organizationId' => $t['org']->id, 'file' => UploadedFile::fake()->createWithContent('r.csv', $csv), 'chargeWallet' => '1', 'currentPassword' => self::PW], $sa + ['Accept' => 'application/json']);
+    }
+
+    public function test_the_downloaded_template_imports_without_problems(): void
+    {
+        $sa = $this->staff('SUPER_ADMIN');
+        $p = $this->preview($sa, $this->tenant(), $this->get('/api/v1/admin/report-imports/template', $sa)->getContent());
+        $this->assertSame([], $p['errors']);
+        $this->assertGreaterThan(0, $p['valid']);
+    }
+
+    public function test_the_new_columns_are_stored(): void
+    {
+        $sa = $this->staff('SUPER_ADMIN');
+        $t = $this->tenant('100');
+        $head = "DATETIME,RECEIPIENT NUMBER,MESSAGE FORMAT,TAG,SENDER ID,SEGMENT,STATUS,MESSAGE\r\n"; // the client's spelling
+        $csv = $head
+            ."2026-11-20 10:00,01712345678,Text,Promotional,SMSFLOW,3,Delivered,Short\r\n"
+            .'2026-11-20 10:01,01712345679,Unicode,Eid 2026,SMSFLOW,,Delivered,'.str_repeat('a', 71)."\r\n"
+            ."2026-11-20 10:02,01712345670,Text,,SMSFLOW,,Accepted,আপনার অর্ডার\r\n"
+            ."2026-11-20 10:03,01712345671,Text,,SMSFLOW,two,Delivered,Hi\r\n"
+            ."2026-11-20 10:04,01712345672,Text,,SMSFLOW,0,Delivered,Hi\r\n";
+        $p = $this->preview($sa, $t, $csv);
+        $this->assertSame([5, 6], array_column($p['errors'], 'line'));
+        $this->assertStringContainsString('SEGMENT "two"', $p['errors'][0]['reason']);
+
+        $this->import($sa, $t, $csv)->assertCreated()->assertJsonPath('data.import.segments', 6);
+        $m = Message::query()->orderBy('createdAt')->get();
+        $this->assertSame([3, 2, 1], $m->pluck('segments')->all());
+        $this->assertSame(['GSM7', 'UCS2', 'UCS2'], $m->pluck('encoding')->map->value->all());
+        $this->assertSame(['PROMOTIONAL', 'TRANSACTIONAL', 'TRANSACTIONAL'], $m->pluck('smsType')->map->value->all());
+        $this->assertSame([null, 'Eid 2026', null], $m->pluck('clientReference')->all()); // a tag that isn't an SMS type is kept as the reference
+        $this->assertSame(['DELIVERED', 'DELIVERED', 'SUBMITTED'], $m->pluck('status')->map->value->all());
+        $this->assertEqualsWithDelta(3 * (float) $m[0]->unitPrice, (float) $m[0]->cost, 0.0001, 'the segments in the file are what is charged');
+    }
+
+    public function test_limits_are_50_mb_and_200000_rows(): void
+    {
+        $this->assertSame(50 * 1024 * 1024, config('smsflow.uploads.csv_max_bytes'));
+        $sa = $this->staff('SUPER_ADMIN');
+        $t = $this->tenant();
+        $row = fn (string $extra) => "2026-11-20 10:00,01712345678,SMSFLOW,Hi,{$extra}\n";
+        $this->assertSame(11, $this->preview($sa, $t, "DATETIME,RECIPIENT NUMBER,SENDER ID,MESSAGE,Extra\n".str_repeat($row(str_repeat('x', 1024 * 1024)), 11))['valid']);
+        $this->assertSame(50001, $this->preview($sa, $t, "DATETIME,RECIPIENT NUMBER,SENDER ID,MESSAGE,Extra\n".str_repeat($row(''), 50001))['valid']);
+
+        config(['smsflow.uploads.csv_max_rows' => 3]);
+        $this->import($sa, $t, "DATETIME,RECIPIENT NUMBER,SENDER ID,MESSAGE,Extra\n".str_repeat($row(''), 4))->assertStatus(422)->assertJsonPath('error.details.field', 'file');
+        $this->assertSame([0, 0], [Message::query()->count(), ReportImport::query()->count()]);
+    }
+
+    public function test_memory_use_does_not_grow_with_the_file(): void
+    {
+        $t = $this->tenant();
+        $file = UploadedFile::fake()->createWithContent('r.csv', "DATETIME,RECIPIENT NUMBER,SENDER ID,MESSAGE\n".str_repeat('2026-11-20 10:00,01712345678,SMSFLOW,'.str_repeat('Hello ', 40)."\n", 20000));
+        gc_collect_cycles();
+        $before = memory_get_usage();
+        memory_reset_peak_usage();
+        $this->assertSame(20000, app(ReportImportService::class)->preview($t['org']->id, $file)['valid']);
+        $this->assertLessThan(8 * 1048576, memory_get_peak_usage() - $before);
+    }
+
+    public function test_a_file_imported_before_the_change_is_still_recognised(): void
+    {
+        $sa = $this->staff('SUPER_ADMIN');
+        $t = $this->tenant();
+        $body = "DATETIME,RECIPIENT NUMBER,SENDER ID,MESSAGE\n2026-11-20 10:00,01712345678,SMSFLOW,Hi\n";
+        $this->import($sa, $t, "\u{FEFF}".$body)->assertCreated();
+        $this->assertSame(hash('sha256', $body), ReportImport::query()->value('fileSha256')); // without the byte order mark, as always
+        $this->import($sa, $t, $body)->assertStatus(409);
+    }
+
+    public function test_a_file_with_no_valid_row_imports_nothing(): void
+    {
+        $this->import($this->staff('SUPER_ADMIN'), $this->tenant(), "DATETIME,RECIPIENT NUMBER,SENDER ID,MESSAGE\nsoon,01712345678,SMSFLOW,Hi\n")->assertStatus(422);
+        $this->assertSame([0, 0], [Message::query()->count(), ReportImport::query()->count()]);
     }
 }

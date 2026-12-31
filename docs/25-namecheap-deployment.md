@@ -252,7 +252,7 @@ content, SMS policy and provider, and in **Admin → Pricing** your real prices.
 |---|---|---|
 | ~1 GB RAM (Stellar), shared by Node and PHP | the panel may be restarted by CloudLinux under load ("Resource limit reached", 503/508) | busy periods; use Stellar Plus/Business |
 | Entry processes (≈20 on Stellar) | extra concurrent requests get **508** | many dashboard users or API clients at once |
-| CPU cap | large CSV imports, Dynamic SMS uploads and big report imports are slow | files near 10 MB / 50,000 rows: split them |
+| CPU cap | large CSV imports, Dynamic SMS uploads and big report imports are slow | files near 50 MB / 200,000 rows: split them |
 | Cron every minute | campaigns start and retries run up to 1 minute late; one tick sends up to roughly 2,000 SMS | campaigns of tens of thousands take several minutes |
 | No Supervisor / Redis / Docker | not needed by this app | — |
 

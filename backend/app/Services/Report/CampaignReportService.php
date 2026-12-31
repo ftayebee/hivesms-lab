@@ -7,11 +7,11 @@ use App\Exceptions\AppException;
 use App\Models\Campaign;
 use App\Models\Message;
 use App\Services\Platform\AuditLogger;
+use App\Services\Platform\SettingsService;
 use App\Support\DateRange;
 use App\Support\Dhaka;
 use App\Support\ErrorCode;
 use App\Support\Money;
-use App\Support\Phone;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +31,7 @@ class CampaignReportService
 
     public const API_GROUP = 'api';
 
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(private readonly AuditLogger $audit, private readonly SettingsService $settings) {}
 
     private function rangeWhere(Builder $q, DateRange $range): Builder
     {
@@ -65,10 +65,11 @@ class CampaignReportService
         return $v ? Dhaka::iso(CarbonImmutable::parse($v, 'UTC')) : null;
     }
 
-    private static function counters(object $r): array
+    /** `cost` is null while platform staff hide it. */
+    private function counters(object $r): array
     {
         return [
-            'recipients' => (int) $r->recipients, 'segments' => (int) $r->segments, 'cost' => Money::round((string) $r->cost, 2),
+            'recipients' => (int) $r->recipients, 'segments' => (int) $r->segments, 'cost' => $this->settings->reportCards()['cost'] ? Money::round((string) $r->cost, 2) : null,
             'delivered' => (int) $r->delivered, 'failed' => (int) $r->failed, 'pending' => (int) $r->pending, 'cancelled' => (int) $r->cancelled,
         ];
     }
@@ -97,7 +98,7 @@ class CampaignReportService
                     'shareToken' => $c?->shareToken,
                     'firstAt' => self::dbIso($r->firstAt),
                     'lastAt' => self::dbIso($r->lastAt),
-                ] + self::counters($r);
+                ] + $this->counters($r);
             })->values()->all(),
             'total' => $total, 'page' => max(1, $page), 'pageSize' => self::PAGE_SIZE,
         ];
@@ -108,15 +109,16 @@ class CampaignReportService
      *
      * @return array{campaign: ?array<string, mixed>, summary: array<string, mixed>, rows: list<array<string, mixed>>, total: int, page: int, pageSize: int}
      */
-    public function detail(string $organizationId, ?Campaign $campaign, ?DateRange $range, int $page, bool $maskPhones = false): array
+    public function detail(string $organizationId, ?Campaign $campaign, ?DateRange $range, int $page, bool $shared = false): array
     {
         $base = fn () => $campaign
             ? Message::query()->where('organizationId', $organizationId)->where('campaignId', $campaign->id)
             : $this->rangeWhere(Message::query()->where('organizationId', $organizationId)->whereNull('campaignId'), $range);
         $summary = $base()->toBase()->selectRaw(self::AGGREGATES)->first();
         $page = max(1, $page);
+        $showCost = $this->settings->reportCards()['cost'];
         $rows = $base()->orderByDesc('createdAt')->orderByDesc('id')->forPage($page, self::DETAIL_PAGE_SIZE)
-            ->get(['id', 'to', 'encoding', 'smsType', 'senderValue', 'segments', 'cost', 'refundedAt', 'status', 'createdAt', 'submittedAt', 'deliveredAt', 'failedAt', 'errorMessage']);
+            ->get(['id', 'to', 'encoding', 'smsType', 'senderValue', 'segments', 'cost', 'refundedAt', 'status', 'createdAt', 'submittedAt', 'deliveredAt', 'failedAt', 'errorMessage', ...($shared ? ['body'] : [])]);
 
         return [
             'campaign' => $campaign ? [
@@ -125,20 +127,20 @@ class CampaignReportService
                 'skippedCount' => (int) $campaign->skippedCount, 'createdAt' => Dhaka::iso($campaign->createdAt), 'startedAt' => Dhaka::iso($campaign->startedAt),
                 'completedAt' => Dhaka::iso($campaign->completedAt), 'scheduledAt' => Dhaka::iso($campaign->scheduledAt),
             ] : null,
-            'summary' => self::counters($summary) + ['firstAt' => self::dbIso($summary->firstAt), 'lastAt' => self::dbIso($summary->lastAt)],
+            'summary' => $this->counters($summary) + ['firstAt' => self::dbIso($summary->firstAt), 'lastAt' => self::dbIso($summary->lastAt)],
             'rows' => $rows->map(fn (Message $m) => [
                 'id' => $m->id,
                 'time' => Dhaka::iso($m->submittedAt ?? $m->createdAt),
-                'to' => $maskPhones ? Phone::mask($m->to) : $m->to,
+                'to' => $m->to,
                 'encoding' => $m->encoding?->value ?? (string) $m->encoding,
                 'smsType' => $m->smsType?->value ?? (string) $m->smsType,
                 'senderValue' => $m->senderValue,
                 'segments' => (int) $m->segments,
-                'cost' => Money::round($m->refundedAt ? '0' : (string) $m->cost, 2),
+                'cost' => $showCost ? Money::round($m->refundedAt ? '0' : (string) $m->cost, 2) : null,
                 'refunded' => $m->refundedAt !== null,
                 'status' => $m->status->value,
-                'error' => $maskPhones ? null : $m->errorMessage,
-            ])->values()->all(),
+                'error' => $shared ? null : $m->errorMessage,
+            ] + ($shared ? ['message' => $m->body] : []))->values()->all(),
             'total' => (int) $summary->recipients, 'page' => $page, 'pageSize' => self::DETAIL_PAGE_SIZE,
         ];
     }

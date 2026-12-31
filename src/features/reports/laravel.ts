@@ -104,8 +104,8 @@ export type CampaignKindName = "STANDARD" | "DYNAMIC";
 export interface ReportCounters {
   recipients: number;
   segments: number;
-  /** Net of refunds, BDT with 2 dp. */
-  cost: string;
+  /** Net of refunds, BDT with 2 dp; null while platform staff hide costs. */
+  cost: string | null;
   delivered: number;
   failed: number;
   pending: number;
@@ -134,10 +134,12 @@ export interface CampaignReportRow {
   smsType: SmsType;
   senderValue: string;
   segments: number;
-  cost: string;
+  cost: string | null;
   refunded: boolean;
   status: MessageStatus;
   error: string | null;
+  /** The SMS text; only on the shared live report. */
+  message?: string;
 }
 
 export interface CampaignReport {

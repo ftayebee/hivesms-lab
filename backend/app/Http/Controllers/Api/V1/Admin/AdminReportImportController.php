@@ -19,7 +19,12 @@ use Illuminate\Http\Response;
  */
 class AdminReportImportController extends ApiController
 {
-    public function __construct(private readonly ReportImportService $imports, private readonly PrivilegedActionGuard $guard) {}
+    public function __construct(private readonly ReportImportService $imports, private readonly PrivilegedActionGuard $guard)
+    {
+        if (PHP_SAPI !== 'cli') {
+            set_time_limit(280); // checking and importing read the whole file, up to 200,000 rows
+        }
+    }
 
     /** GET /admin/report-imports/template */
     public function template(): Response

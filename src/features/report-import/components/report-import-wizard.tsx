@@ -12,6 +12,8 @@ import { Alert } from "@/components/ui/misc";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/toaster";
 import { formatBDT, formatDateTime, formatNumber } from "@/lib/format";
+import { CSV_MAX_BYTES, CSV_MAX_ROWS, CSV_TOO_LARGE } from "@/lib/csv";
+import { compressCsvFile } from "@/lib/csv-upload";
 import { formatBdPhone } from "@/lib/phone";
 import { importReportAction, previewReportImportAction } from "../actions";
 import type { ImportPreview, ImportStatus } from "../types";
@@ -19,10 +21,13 @@ import type { ImportPreview, ImportStatus } from "../types";
 const STATUS_LABEL: Record<ImportStatus, string> = { DELIVERED: "Delivered", SUBMITTED: "Sent", FAILED: "Failed", REJECTED: "Rejected", EXPIRED: "Expired" };
 
 const COLUMN_LABEL: Record<string, string> = {
+  sentAt: "Date and time",
+  phone: "Recipient number",
+  format: "Message format",
+  tag: "Tag",
   sender: "Sender ID",
-  phone: "Mobile Number",
+  segment: "Segment",
   message: "Message",
-  sentAt: "Sent At",
   status: "Status",
   smsType: "SMS Type",
   deliveredAt: "Delivered At",
@@ -61,7 +66,7 @@ export function ReportImportWizard({ customers, initialCustomer }: { customers: 
       setDone(null);
       const fd = new FormData();
       fd.set("organizationId", organizationId);
-      if (file) fd.set("file", file, file.name);
+      if (file) fd.set("file", await compressCsvFile(file));
       const r = await previewReportImportAction(fd);
       if (r.ok && r.data) setPreview(r.data);
       else if (!r.ok) {
@@ -76,7 +81,7 @@ export function ReportImportWizard({ customers, initialCustomer }: { customers: 
       setErrors({});
       const fd = new FormData();
       fd.set("organizationId", organizationId);
-      if (file) fd.set("file", file, file.name);
+      if (file) fd.set("file", await compressCsvFile(file));
       fd.set("chargeWallet", charge ? "true" : "false");
       fd.set("note", note);
       fd.set("currentPassword", password);
@@ -131,23 +136,27 @@ export function ReportImportWizard({ customers, initialCustomer }: { customers: 
                 ))}
               </NativeSelect>
             </Field>
-            <Field label="Report file (.csv)" required error={errors.file} hint="Max 10 MB, 50,000 rows.">
+            <Field label="Report file (.csv)" required error={errors.file} hint={`Up to ${CSV_MAX_BYTES / 1048576} MB and ${formatNumber(CSV_MAX_ROWS)} rows.`}>
               <Input
                 ref={fileInput}
                 type="file"
                 accept=".csv,text/csv,.txt"
                 onChange={(e) => {
-                  setFile(e.target.files?.[0] ?? null);
+                  const chosen = e.target.files?.[0] ?? null;
+                  const tooLarge = !!chosen && chosen.size > CSV_MAX_BYTES;
+                  setFile(tooLarge ? null : chosen);
                   reset();
+                  if (tooLarge) setErrors({ file: [CSV_TOO_LARGE] });
                 }}
               />
             </Field>
           </div>
           <div className="rounded-lg border border-dashed border-border bg-surface/50 p-3 text-xs text-muted-foreground">
             <p>
-              <span className="font-medium text-foreground">Required columns:</span> Sender ID, Mobile Number, Message, Sent At.{" "}
-              <span className="font-medium text-foreground">Optional:</span> Status (Delivered, Sent, Failed, Rejected, Expired; default Delivered), SMS Type (Transactional or
-              Promotional; default Transactional), Delivered At, Error, Reference, Cost (BDT; default is the customer&apos;s plan rate × segments).
+              <span className="font-medium text-foreground">Required columns:</span> DATETIME, RECIPIENT NUMBER, SENDER ID, MESSAGE.{" "}
+              <span className="font-medium text-foreground">Optional:</span> STATUS (Delivered, Sent, Failed, Rejected, Expired; default Delivered), MESSAGE FORMAT (Text or
+              Unicode), TAG (Transactional or Promotional; anything else is kept as the reference), SEGMENT (counted from the message when empty). The cost is the customer&apos;s plan rate
+              × segments. Files made with the old template still work.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">

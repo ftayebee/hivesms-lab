@@ -218,3 +218,9 @@ Treat the integration suite as green only when it runs alone against its databas
 6. Admin UI is English-only (as before); Bangla for the admin area would need translation work.
 7. Refunds do not void invoices or create credit notes — confirm the accounting procedure.
 8. Everything above is verified locally only; production behaviour needs the staged checks in doc 16 and § 11.
+
+## Report cards
+
+Admin → Settings → Report cards (`reports.display`, needs `admin:settings:manage`, audited) chooses which cards customers see on campaign pages, in reports and on shared report links. Everything is shown by default except **Cost**. While Cost is off, the cost columns are gone too, and the report API, shared links and CSV exports leave the amounts out. The wallet and transactions always show charges.
+
+**Count accepted messages as delivered** (`reports.acceptedAsDelivered`, off by default) is for providers without delivery reports: each message becomes delivered as soon as the provider accepts it and returns its own id (Automas: `status` 0 with an `id`), so the count rises batch by batch. This is an assumption, recorded as such in the message's events. Refused messages stay failed, and a later failure report corrects the message, the counts and the refund. API statuses and `message.delivered` webhooks follow the same rule. While it is off, delivered counts rise only when the provider sends delivery reports. For Automas, enter the two delivery report URLs shown in Admin → Settings in its panel (Developer Options → DLR Push Conf).

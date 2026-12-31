@@ -103,6 +103,37 @@ class AdminOperationsController extends ApiController
         return $this->ok($catalog->assign($this->admin($request), $id, $data['organizationIds']));
     }
 
+    // ─── Report cards ───
+
+    public function reportDisplay(SettingsService $settings): JsonResponse
+    {
+        return $this->ok($this->reportSettings($settings));
+    }
+
+    /** @return array{cards: array<string, bool>, acceptedAsDelivered: bool} */
+    private function reportSettings(SettingsService $settings): array
+    {
+        return ['cards' => $settings->reportCards(), 'acceptedAsDelivered' => $settings->acceptedAsDelivered()];
+    }
+
+    /** PUT /admin/settings/report-display {cards: {cost: false, ...}, acceptedAsDelivered?: bool} — what reports show. */
+    public function updateReportDisplay(Request $request, SettingsService $settings, AuditLogger $audit): JsonResponse
+    {
+        $keys = array_keys(config('smsflow.report_cards'));
+        $request->validate(['cards' => ['required', 'array:'.implode(',', $keys)], 'acceptedAsDelivered' => ['sometimes', 'boolean']] + array_fill_keys(array_map(fn ($k) => "cards.{$k}", $keys), ['required', 'boolean']));
+        $admin = $this->admin($request);
+        $before = $this->reportSettings($settings);
+        $settings->set('reports.display', array_combine($keys, array_map(fn ($k) => $request->boolean("cards.{$k}"), $keys)), $admin->userId);
+        if ($request->has('acceptedAsDelivered')) {
+            $settings->set('reports.acceptedAsDelivered', ['enabled' => $request->boolean('acceptedAsDelivered')], $admin->userId);
+        }
+        $settings->clearCache();
+        $after = $this->reportSettings($settings);
+        $audit->log('settings.report_display.update', $admin->actor(), null, 'setting', 'reports.display', ['before' => $before, 'after' => $after], $admin->ip, $admin->userAgent);
+
+        return $this->ok($after);
+    }
+
     // ─── Campaign processing + manual payment policy ───
 
     public function processingSettings(SettingsService $settings): JsonResponse

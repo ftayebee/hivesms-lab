@@ -7,8 +7,9 @@ import { cn } from "@/lib/utils";
  * Hero WebGL scene: a rippling field of points (the network) with message packets travelling
  * along arcs into a single point (your customer's phone). three.js is loaded on demand so it
  * never blocks first paint, rendering pauses off-screen, and reduced-motion users get one still frame.
+ * `packets={false}` leaves out the travelling packets.
  */
-export function FlowScene({ className }: { className?: string }) {
+export function FlowScene({ className, packets = true }: { className?: string; packets?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -94,7 +95,7 @@ export function FlowScene({ className }: { className?: string }) {
 
       /* ---- Message packets on arcs ---- */
       const target = new THREE.Vector3(9, 4.5, 2);
-      const ARCS = 26;
+      const ARCS = packets ? 26 : 0;
       const TRAIL = 14;
       type Arc = { curve: InstanceType<typeof THREE.QuadraticBezierCurve3>; t: number; speed: number };
       const makeArc = (): Arc => {
@@ -131,7 +132,7 @@ export function FlowScene({ className }: { className?: string }) {
             gl_FragColor = vec4(col, a * vA);
           }`,
       });
-      scene.add(new THREE.Points(packetGeo, packetMat));
+      if (packets) scene.add(new THREE.Points(packetGeo, packetMat));
 
       /* ---- Receiving node: glowing core + pulse rings ---- */
       const glowTex = (() => {
@@ -273,7 +274,7 @@ export function FlowScene({ className }: { className?: string }) {
       disposed = true;
       cleanup();
     };
-  }, []);
+  }, [packets]);
 
   return <div ref={host} aria-hidden className={cn("pointer-events-none opacity-0 transition-opacity duration-1000 data-[ready]:opacity-100", className)} />;
 }

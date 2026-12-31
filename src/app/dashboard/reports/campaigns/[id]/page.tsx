@@ -14,6 +14,7 @@ import { formatDateTime, formatNumber } from "@/lib/format";
 import { getT } from "@/i18n/server";
 import { laravelPage } from "@/lib/laravel-api";
 import { parseRange } from "@/features/reports/range";
+import { reportCards } from "@/features/reports/cards";
 import { campaignReport } from "@/features/reports/laravel";
 import { CampaignReportTable, DeliveryBar, ReportKpis } from "@/features/reports/components/campaign-report-view";
 import { ShareLiveReport, VIEW_STYLE } from "@/features/reports/components/report-actions";
@@ -26,7 +27,7 @@ export default async function CampaignReportPage({ params, searchParams }: PageP
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const { ctx, allowed } = await tenantWithPermission("reports:read");
   if (!allowed) return <PermissionDenied permission="reports:read" />;
-  const { t } = await getT();
+  const [{ t }, cards] = await Promise.all([getT(), laravelPage(() => reportCards())]);
   const page = parsePage(sp.page);
   const isApi = id === "api";
   const range = isApi ? parseRange(sp) : undefined;
@@ -95,7 +96,7 @@ export default async function CampaignReportPage({ params, searchParams }: PageP
         }
       />
 
-      <ReportKpis s={r.summary} />
+      <ReportKpis s={r.summary} cards={cards} />
 
       <Card className="mt-6">
         <CardHeader>
@@ -119,7 +120,7 @@ export default async function CampaignReportPage({ params, searchParams }: PageP
           <EmptyState icon={Inbox} title="No messages yet" description={c?.status === "SCHEDULED" ? "Messages appear here once the campaign starts." : "Nothing was sent in this period."} />
         ) : (
           <>
-            <CampaignReportTable report={r} statusLabel={statusLabel} linkMessages />
+            <CampaignReportTable report={r} showCost={cards.cost} statusLabel={statusLabel} linkMessages />
             <Pagination page={page} pageSize={r.pageSize} total={r.total} searchParams={sp} basePath={`/dashboard/reports/campaigns/${id}`} />
           </>
         )}
