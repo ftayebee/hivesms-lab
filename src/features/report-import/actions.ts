@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import type { ActionResult } from "@/lib/action-result";
+import { CSV_MAX_BYTES, CSV_TOO_LARGE } from "@/lib/csv";
+import { expandCsvFile } from "@/lib/csv-upload.server";
 import { requireAdminContext } from "@/features/admin/guard";
 import { laravel, laravelActionError } from "@/lib/laravel-api";
 import { laravelEnabled } from "@/lib/laravel/flags";
@@ -17,12 +19,21 @@ import type { ImportPreview, ImportSummary, ReportImportRecord } from "./types";
 const DISABLED: ActionResult<never> = { ok: false, error: "Report import is not enabled.", code: "FEATURE_DISABLED" };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function readForm(formData: FormData): { organizationId: string; file: File } | ActionResult<never> {
+/** Laravel reads up to 200,000 rows and allows itself 280 s. */
+const LONG = 290_000;
+
+async function readForm(formData: FormData): Promise<{ organizationId: string; file: File } | ActionResult<never>> {
   const organizationId = String(formData.get("organizationId") ?? "");
-  const file = formData.get("file");
+  const sent = formData.get("file");
   if (!UUID.test(organizationId)) return { ok: false, error: "Choose the customer.", fieldErrors: { organizationId: ["Choose the customer."] } };
-  if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose a CSV file.", fieldErrors: { file: ["Choose a CSV file."] } };
-  return { organizationId, file };
+  if (!(sent instanceof File) || sent.size === 0) return { ok: false, error: "Choose a CSV file.", fieldErrors: { file: ["Choose a CSV file."] } };
+  try {
+    const file = await expandCsvFile(sent, CSV_MAX_BYTES); // the browser compresses large files
+    if (!file || file.size > CSV_MAX_BYTES) return { ok: false, error: CSV_TOO_LARGE, fieldErrors: { file: [CSV_TOO_LARGE] } };
+    return { organizationId, file };
+  } catch (err) {
+    return laravelActionError(err);
+  }
 }
 
 async function guard(): Promise<ActionResult<never> | null> {
@@ -38,13 +49,13 @@ async function guard(): Promise<ActionResult<never> | null> {
 export async function previewReportImportAction(formData: FormData): Promise<ActionResult<ImportPreview>> {
   const denied = await guard();
   if (denied) return denied;
-  const input = readForm(formData);
+  const input = await readForm(formData);
   if ("ok" in input) return input;
   const form = new FormData();
   form.set("organizationId", input.organizationId);
   form.set("file", input.file, input.file.name);
   try {
-    return { ok: true, data: (await laravel.post<ImportPreview>("admin/report-imports/preview", form, { timeoutMs: 120_000 })).data };
+    return { ok: true, data: (await laravel.post<ImportPreview>("admin/report-imports/preview", form, { timeoutMs: LONG })).data };
   } catch (err) {
     return laravelActionError(err);
   }
@@ -53,7 +64,7 @@ export async function previewReportImportAction(formData: FormData): Promise<Act
 export async function importReportAction(formData: FormData): Promise<ActionResult<{ import: ReportImportRecord; summary: ImportSummary }>> {
   const denied = await guard();
   if (denied) return denied;
-  const input = readForm(formData);
+  const input = await readForm(formData);
   if ("ok" in input) return input;
   const currentPassword = String(formData.get("currentPassword") ?? "");
   if (!currentPassword) return { ok: false, error: "Confirm with your current password.", fieldErrors: { currentPassword: ["Confirm with your current password."] } };
@@ -64,7 +75,7 @@ export async function importReportAction(formData: FormData): Promise<ActionResu
   form.set("note", String(formData.get("note") ?? "").slice(0, 500));
   form.set("currentPassword", currentPassword);
   try {
-    const res = await laravel.post<{ import: ReportImportRecord; summary: ImportSummary; message: string }>("admin/report-imports", form, { timeoutMs: 300_000 });
+    const res = await laravel.post<{ import: ReportImportRecord; summary: ImportSummary; message: string }>("admin/report-imports", form, { timeoutMs: LONG });
     revalidatePath("/admin/report-import");
     return { ok: true, data: { import: res.data.import, summary: res.data.summary }, message: res.data.message };
   } catch (err) {

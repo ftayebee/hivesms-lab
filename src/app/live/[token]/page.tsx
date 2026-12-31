@@ -61,7 +61,7 @@ export default async function LiveReportPage({ params, searchParams }: PageProps
       {/* Same backdrop as the home page hero: navy gradient, faint grid, animated message network. */}
       <header className="mk-dark relative overflow-hidden text-white">
         <div aria-hidden className="mk-grid pointer-events-none absolute inset-0" />
-        <FlowScene className="pointer-events-none absolute inset-0 opacity-70" />
+        <FlowScene packets={false} className="pointer-events-none absolute inset-0 opacity-70" />
         <div className="relative mx-auto max-w-6xl px-4 pb-24 pt-6 sm:px-8">
           <div className="flex items-center justify-between gap-4">
             <div className="rounded-lg bg-white px-3 py-1.5 shadow-sm">

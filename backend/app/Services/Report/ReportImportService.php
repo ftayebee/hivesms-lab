@@ -6,6 +6,7 @@ use App\Auth\AdminContext;
 use App\Exceptions\AppException;
 use App\Models\Organization;
 use App\Models\ReportImport;
+use App\Services\Campaign\DynamicCsvFile;
 use App\Services\Platform\AuditLogger;
 use App\Services\Platform\SettingsService;
 use App\Services\Sms\MessageSegmentCalculator;
@@ -19,6 +20,7 @@ use App\Support\Phone;
 use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeZone;
+use Generator;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -33,17 +35,17 @@ use Throwable;
  *
  *  - Rows become messages with source IMPORT and a final status (DELIVERED, SUBMITTED, FAILED,
  *    REJECTED or EXPIRED). QUEUED is never written, so the worker can never send an imported row.
+ *  - Segments per row: the "SEGMENT" column when given, else calculated from the message.
  *  - Cost per row: the "Cost" column when given, else segments × the customer's plan rate (failed
  *    rows cost nothing while the SMS policy refunds failed messages).
  *  - With "charge wallet", the total is debited from the customer's wallet once, as one SMS_CHARGE
  *    transaction referencing the import, in the same database transaction as the inserts: either
  *    everything is imported and charged, or nothing is.
+ *  - Files are read row by row (up to 50 MB / 200,000 rows), so memory use does not depend on size.
  *  - The same file (SHA-256) can be imported into the same customer only once.
  */
 class ReportImportService
 {
-    public const MAX_ROWS = 50000;
-
     private const MAX_BODY_CHARS = 2000;
 
     private const PREVIEW_ROWS = 20;
@@ -52,13 +54,18 @@ class ReportImportService
 
     private const CHUNK = 500;
 
+    private const MAX_SEGMENTS = 50;
+
     /** Template / canonical columns → accepted header aliases (compared lower-case, spaces/_/- removed). */
     private const COLUMNS = [
         'sender' => ['senderid', 'sender', 'mask', 'masking', 'from', 'senderidmask'],
-        'phone' => ['mobilenumber', 'mobile', 'phone', 'phonenumber', 'number', 'recipient', 'to', 'msisdn', 'mobileno', 'contact'],
+        'phone' => ['mobilenumber', 'mobile', 'phone', 'phonenumber', 'number', 'recipient', 'recipientnumber', 'receipientnumber', 'recepientnumber', 'receipient', 'to', 'msisdn', 'mobileno', 'contact'],
         'message' => ['message', 'sms', 'smstext', 'text', 'body', 'content', 'messagetext'],
         'sentAt' => ['sentat', 'senttime', 'time', 'date', 'datetime', 'sentdate', 'createdat', 'submittime', 'sendtime'],
         'status' => ['status', 'deliverystatus', 'dlrstatus', 'dlr'],
+        'format' => ['messageformat', 'format', 'encoding', 'messagetype'],
+        'tag' => ['tag', 'tags'],
+        'segment' => ['segment', 'segments', 'parts', 'smscount', 'smsparts'],
         'smsType' => ['smstype', 'type', 'category'],
         'deliveredAt' => ['deliveredat', 'deliverytime', 'delivereddate'],
         'error' => ['error', 'errorreason', 'reason', 'failurereason', 'remarks', 'remark'],
@@ -66,7 +73,7 @@ class ReportImportService
         'cost' => ['cost', 'costbdt', 'price', 'charge', 'amount'],
     ];
 
-    private const REQUIRED = ['sender' => 'Sender ID', 'phone' => 'Mobile Number', 'message' => 'Message', 'sentAt' => 'Sent At'];
+    private const REQUIRED = ['sender' => 'SENDER ID', 'phone' => 'RECIPIENT NUMBER', 'message' => 'MESSAGE', 'sentAt' => 'DATETIME'];
 
     private const STATUS_ALIASES = [
         'DELIVERED' => ['delivered', 'deliver', 'success', 'successful', 'succeeded', 'delivrd', 'ok', 'done', 'complete', 'completed'],
@@ -100,11 +107,11 @@ class ReportImportService
     public static function templateCsv(): string
     {
         return Csv::bom()
-            .Csv::line(['Sender ID', 'Mobile Number', 'Message', 'Sent At', 'Status', 'SMS Type', 'Delivered At', 'Error', 'Reference', 'Cost'])
-            .Csv::line(['SMSFLOW', '01712345678', 'Your OTP is 482913. It expires in 5 minutes.', '2026-11-20 10:15:00', 'Delivered', 'Transactional', '2026-11-20 10:15:07', '', 'ORD-1001', ''])
-            .Csv::line(['8809601000000', '01812345678', 'Eid offer: 20% off all items until Friday.', '20/11/2026 4:30 PM', 'Delivered', 'Promotional', '', '', '', '0.35'])
-            .Csv::line(['SMSFLOW', '01912345678', 'আপনার অর্ডার পাঠানো হয়েছে। ধন্যবাদ।', '2026-11-21 09:00', 'Failed', 'Transactional', '', 'Handset unreachable', 'ORD-1002', ''])
-            .Csv::line(['SMSFLOW', '01512345678', 'Your invoice INV-204 is due on 30 Nov.', '2026-11-21 11:45', 'Sent', '', '', '', '', '']);
+            .Csv::line(['DATETIME', 'RECIPIENT NUMBER', 'MESSAGE FORMAT', 'TAG', 'SENDER ID', 'SEGMENT', 'STATUS', 'MESSAGE'])
+            .Csv::line(['2026-11-20 10:15:00', '01712345678', 'Text', 'Transactional', 'SMSFLOW', '1', 'Delivered', 'Your OTP is 482913. It expires in 5 minutes.'])
+            .Csv::line(['20/11/2026 4:30 PM', '01812345678', 'Text', 'Promotional', '8809601000000', '1', 'Delivered', 'Eid offer: 20% off all items until Friday.'])
+            .Csv::line(['2026-11-21 09:00', '01912345678', 'Unicode', 'Transactional', 'SMSFLOW', '1', 'Failed', 'আপনার অর্ডার পাঠানো হয়েছে। ধন্যবাদ।'])
+            .Csv::line(['2026-11-21 11:45', '01512345678', 'Text', '', 'SMSFLOW', '', 'Sent', 'Your invoice INV-204 is due on 30 Nov.']);
     }
 
     // ─── Preview / import ───
@@ -113,9 +120,14 @@ class ReportImportService
     public function preview(string $organizationId, UploadedFile $file): array
     {
         $org = $this->organization($organizationId);
-        ['raw' => $raw, 'name' => $name] = $this->readFile($file);
-        $result = $this->evaluate($org, $raw);
-        $previous = $this->previousImport($org->id, hash('sha256', $raw));
+        ['stream' => $stream, 'name' => $name, 'sha' => $sha] = $this->openFile($file);
+        $rows = [];
+        $result = $this->evaluate($org, $stream, function (array $row) use (&$rows) {
+            if (count($rows) < self::PREVIEW_ROWS) {
+                $rows[] = $row;
+            }
+        });
+        $previous = $this->previousImport($org->id, $sha);
         $balance = $this->wallet->balance($org->id);
 
         return $this->summary($result, $name) + [
@@ -123,7 +135,7 @@ class ReportImportService
             'balance' => Money::round($balance, 2),
             'sufficientBalance' => Money::cmp($balance, $result['totalCost']) >= 0,
             'alreadyImported' => $previous ? ['id' => $previous->id, 'createdAt' => Dhaka::iso($previous->createdAt), 'importedCount' => $previous->importedCount] : null,
-            'rows' => array_slice($result['rows'], 0, self::PREVIEW_ROWS),
+            'rows' => $rows,
         ];
     }
 
@@ -136,34 +148,45 @@ class ReportImportService
     public function import(AdminContext $admin, string $organizationId, UploadedFile $file, bool $charge, ?string $note): array
     {
         $org = $this->organization($organizationId);
-        ['raw' => $raw, 'name' => $name] = $this->readFile($file);
-        $sha = hash('sha256', $raw);
+        ['stream' => $stream, 'name' => $name, 'sha' => $sha] = $this->openFile($file);
         if ($prev = $this->previousImport($org->id, $sha)) {
             throw new AppException(ErrorCode::CONFLICT, 'This file was already imported for this customer on '.Dhaka::iso($prev->createdAt).'.', ['importId' => $prev->id]);
         }
-        $result = $this->evaluate($org, $raw);
-        if ($result['valid'] === 0) {
-            throw new AppException(ErrorCode::VALIDATION_ERROR, 'No row in this file can be imported. Fix the problems shown in the preview and try again.', ['field' => 'file']);
-        }
-        $charge = $charge && Money::isPositive($result['totalCost']);
         if ($charge) {
             $this->wallet->ensureWallet($org->id);
         }
 
         $id = (string) Str::uuid();
         try {
-            $import = DB::transaction(function () use ($admin, $org, $result, $id, $name, $sha, $charge, $note) {
+            [$import, $result] = DB::transaction(function () use ($admin, $org, $stream, $id, $name, $sha, $charge, $note) {
+                // First, so that the same file being imported twice at once is refused before any work.
                 $import = new ReportImport;
                 $import->forceFill([
                     'id' => $id, 'organizationId' => $org->id, 'createdById' => $admin->userId, 'fileName' => $name, 'fileSha256' => $sha,
-                    'rowCount' => $result['rowCount'], 'importedCount' => $result['valid'], 'skippedCount' => $result['skipped'],
-                    'segments' => $result['segments'], 'totalCost' => $result['totalCost'], 'charged' => false,
-                    'firstSentAt' => $result['firstSentAt'], 'lastSentAt' => $result['lastSentAt'],
-                    'note' => $note !== null && $note !== '' ? mb_substr($note, 0, 500) : null,
+                    'charged' => false, 'note' => $note !== null && $note !== '' ? mb_substr($note, 0, 500) : null,
                 ])->save();
 
-                $this->insertMessages($org->id, $id, $result['rows']);
+                $batch = [];
+                $result = $this->evaluate($org, $stream, function (array $row) use (&$batch, $org, $id) {
+                    $batch[] = $row;
+                    if (count($batch) >= self::CHUNK) {
+                        $this->insertMessages($org->id, $id, $batch);
+                        $batch = [];
+                    }
+                });
+                if ($result['valid'] === 0) {
+                    throw new AppException(ErrorCode::VALIDATION_ERROR, 'No row in this file can be imported. Fix the problems shown in the preview and try again.', ['field' => 'file']);
+                }
+                if ($batch) {
+                    $this->insertMessages($org->id, $id, $batch);
+                }
+                $import->forceFill([
+                    'rowCount' => $result['rowCount'], 'importedCount' => $result['valid'], 'skippedCount' => $result['skipped'],
+                    'segments' => $result['segments'], 'totalCost' => $result['totalCost'],
+                    'firstSentAt' => $result['firstSentAt'], 'lastSentAt' => $result['lastSentAt'],
+                ])->save();
 
+                $charge = $charge && Money::isPositive($result['totalCost']);
                 if ($charge) {
                     $this->wallet->lock($org->id);
                     $tx = $this->wallet->debit([
@@ -179,7 +202,7 @@ class ReportImportService
                     'totalCost' => $result['totalCost'], 'charged' => $charge,
                 ], $admin->ip, $admin->userAgent);
 
-                return $import;
+                return [$import, $result];
             });
         } catch (UniqueConstraintViolationException) {
             throw new AppException(ErrorCode::CONFLICT, 'This file was already imported for this customer.');
@@ -211,8 +234,12 @@ class ReportImportService
         return ReportImport::query()->where('organizationId', $organizationId)->where('fileSha256', $sha)->first();
     }
 
-    /** @return array{raw: string, name: string} */
-    private function readFile(UploadedFile $file): array
+    /**
+     * Checks the upload and opens it after the byte order mark, which is not part of the fingerprint.
+     *
+     * @return array{stream: resource, name: string, sha: string}
+     */
+    private function openFile(UploadedFile $file): array
     {
         $name = mb_substr(preg_replace('/[^\w.\- ]+/u', '_', $file->getClientOriginalName()) ?? 'report.csv', 0, 150);
         if (! in_array(strtolower($file->getClientOriginalExtension()), ['csv', 'txt'], true)) {
@@ -225,28 +252,30 @@ class ReportImportService
         if ($size > (int) config('smsflow.uploads.csv_max_bytes')) {
             throw new AppException(ErrorCode::VALIDATION_ERROR, 'CSV files must be at most '.(int) (config('smsflow.uploads.csv_max_bytes') / 1048576).' MB.', ['field' => 'file']);
         }
-        $raw = (string) file_get_contents($file->getRealPath());
-        if (str_contains($raw, "\0")) {
-            throw new AppException(ErrorCode::VALIDATION_ERROR, 'This is not a text CSV file. Save the sheet as "CSV UTF-8" and upload that.', ['field' => 'file']);
-        }
-        $raw = preg_replace('/^\xEF\xBB\xBF/', '', $raw) ?? $raw;
-        if (! mb_check_encoding($raw, 'UTF-8')) {
-            throw new AppException(ErrorCode::VALIDATION_ERROR, 'The file is not UTF-8. In Excel choose "CSV UTF-8 (Comma delimited)" so Bangla text survives.', ['field' => 'file']);
-        }
+        $fh = fopen($file->getRealPath(), 'rb');
+        DynamicCsvFile::assertUtf8Text($fh);
+        $start = fread($fh, 3) === "\xEF\xBB\xBF" ? 3 : 0;
+        fseek($fh, $start);
+        $hash = hash_init('sha256');
+        hash_update_stream($hash, $fh);
+        fseek($fh, $start);
 
-        return ['raw' => $raw, 'name' => $name];
+        return ['stream' => $fh, 'name' => $name, 'sha' => hash_final($hash)];
     }
 
     /**
-     * Parses and validates every row.
+     * Parses and validates every row, passing each valid one to $onRow.
      *
+     * @param  resource  $stream
+     * @param  callable(array<string, mixed>): void  $onRow
      * @return array{columns: array<string, string>, rowCount: int, valid: int, skipped: int, segments: int, totalCost: string, billable: int,
-     *   byStatus: array<string, int>, firstSentAt: ?CarbonImmutable, lastSentAt: ?CarbonImmutable, rows: list<array<string, mixed>>, errors: list<array{line: int, reason: string}>}
+     *   byStatus: array<string, int>, firstSentAt: ?CarbonImmutable, lastSentAt: ?CarbonImmutable, errors: list<array{line: int, reason: string}>}
      */
-    public function evaluate(Organization $org, string $raw): array
+    private function evaluate(Organization $org, $stream, callable $onRow): array
     {
-        ['headers' => $headers, 'rows' => $lines] = $this->parse($raw);
-        $columns = $this->mapColumns($headers);
+        $lines = $this->rows($stream);
+        $columns = $this->mapColumns($lines->current());
+        $lines->next();
         $policy = $this->settings->smsPolicy();
         $refundFailed = (bool) ($policy['refundFailedMessages'] ?? true);
         $plan = $this->pricing->planFor($org->id);
@@ -254,14 +283,16 @@ class ReportImportService
         $latest = Dhaka::now()->addMinutes(10);
         $earliest = CarbonImmutable::create(2000, 1, 1, 0, 0, 0, 'UTC');
 
-        $rows = $errors = [];
-        $byStatus = [];
+        $errors = $byStatus = [];
+        $rowCount = $valid = 0;
         $segmentsTotal = $billable = 0;
         $total = '0';
         $first = $last = null;
         $skipped = 0;
 
-        foreach ($lines as ['line' => $line, 'cells' => $cells]) {
+        for (; $lines->valid(); $lines->next()) {
+            ['line' => $line, 'cells' => $cells] = $lines->current();
+            $rowCount++;
             $get = fn (string $key) => isset($columns[$key]) ? Csv::unescapeCell(trim((string) ($cells[$columns[$key]] ?? ''))) : '';
             try {
                 $sender = $get('sender');
@@ -285,16 +316,19 @@ class ReportImportService
                 }
                 $sentAt = self::parseTime($get('sentAt'));
                 if ($sentAt === null) {
-                    throw new RowError('Sent At "'.mb_substr($get('sentAt'), 0, 30).'" is not a date and time (use YYYY-MM-DD HH:MM)');
+                    throw new RowError('DATETIME "'.mb_substr($get('sentAt'), 0, 30).'" is not a date and time (use YYYY-MM-DD HH:MM)');
                 }
                 if ($sentAt->greaterThan($latest) || $sentAt->lessThan($earliest)) {
-                    throw new RowError('Sent At is in the future or before 2000');
+                    throw new RowError('DATETIME is in the future or before 2000');
                 }
                 $status = self::parseStatus($get('status'));
                 if ($status === null) {
                     throw new RowError('Status "'.mb_substr($get('status'), 0, 20).'" is not one of Delivered, Sent, Failed, Rejected, Expired');
                 }
-                $smsType = self::parseSmsType($get('smsType'));
+                // The tag names the SMS type ("Transactional"); any other tag is kept as the reference.
+                $tag = $get('tag');
+                $tagType = self::parseTagType($tag);
+                $smsType = self::parseSmsType($get('smsType') !== '' ? $get('smsType') : (string) $tagType);
                 if ($smsType === null) {
                     throw new RowError('SMS Type "'.mb_substr($get('smsType'), 0, 20).'" is not Transactional or Promotional');
                 }
@@ -310,7 +344,21 @@ class ReportImportService
                 }
                 $senderType = preg_match('/^\+?\d+$/', $sender) ? 'NON_MASKING' : 'MASKING';
                 $seg = MessageSegmentCalculator::calculate($body, $policy['segmentation']);
+                $encoding = $seg['encoding'];
                 $segments = max(1, $seg['segments']);
+                if ($encoding === 'GSM7' && preg_match('/^(unicode|ucs-?2|utf-?16|bangla|bengali)$/i', $get('format'))) {
+                    // Sent as Unicode although the text did not need it: Unicode lengths apply.
+                    $encoding = 'UCS2';
+                    $limits = $policy['segmentation']['ucs2'];
+                    $length = mb_strlen($body);
+                    $segments = $length <= $limits['single'] ? 1 : (int) ceil($length / $limits['multipart']);
+                }
+                if (($given = $get('segment')) !== '') {
+                    if (! ctype_digit($given) || (int) $given < 1 || (int) $given > self::MAX_SEGMENTS) {
+                        throw new RowError('SEGMENT "'.mb_substr($given, 0, 20).'" is not a whole number from 1 to '.self::MAX_SEGMENTS);
+                    }
+                    $segments = (int) $given;
+                }
                 $rate = $rates["{$smsType}|{$senderType}"] ??= SmsCostCalculator::rateFor($plan, $smsType, $senderType);
 
                 $costCell = str_replace([',', '৳', 'BDT', 'Tk', 'tk', ' '], '', $get('cost'));
@@ -325,14 +373,15 @@ class ReportImportService
                     $cost = SmsCostCalculator::messageCost($segments, 1, $rate);
                 }
 
-                $reference = mb_substr($get('reference'), 0, 255);
+                $reference = mb_substr($get('reference') !== '' ? $get('reference') : ($tagType === null ? $tag : ''), 0, 255);
                 $error = mb_substr($get('error'), 0, 500);
-                $rows[] = [
+                $row = [
                     'line' => $line, 'to' => $to, 'operator' => Phone::operator($to), 'senderValue' => $sender, 'senderType' => $senderType,
-                    'smsType' => $smsType, 'body' => $body, 'encoding' => $seg['encoding'], 'segments' => $segments, 'unitPrice' => $rate, 'cost' => $cost,
+                    'smsType' => $smsType, 'body' => $body, 'encoding' => $encoding, 'segments' => $segments, 'unitPrice' => $rate, 'cost' => $cost,
                     'status' => $status, 'sentAt' => Dhaka::iso($sentAt), 'deliveredAt' => $deliveredAt ? Dhaka::iso($deliveredAt) : null,
                     'errorMessage' => $error !== '' ? $error : null, 'clientReference' => $reference !== '' ? $reference : null,
                 ];
+                $valid++;
                 $byStatus[$status] = ($byStatus[$status] ?? 0) + 1;
                 $segmentsTotal += $segments;
                 $total = Money::add($total, $cost);
@@ -340,17 +389,24 @@ class ReportImportService
                 $first = $first === null || $sentAt->lessThan($first) ? $sentAt : $first;
                 $last = $last === null || $sentAt->greaterThan($last) ? $sentAt : $last;
             } catch (RowError $e) {
+                $row = null;
                 $skipped++;
                 if (count($errors) < self::MAX_ERRORS) {
                     $errors[] = ['line' => $line, 'reason' => $e->getMessage()];
                 }
             }
+            if ($row !== null) {
+                $onRow($row);
+            }
+        }
+        if ($rowCount === 0) {
+            throw new AppException(ErrorCode::VALIDATION_ERROR, 'The file has a header row but no data rows.', ['field' => 'file']);
         }
 
         return [
-            'columns' => $columns, 'rowCount' => count($lines), 'valid' => count($rows), 'skipped' => $skipped, 'segments' => $segmentsTotal,
+            'columns' => $columns, 'rowCount' => $rowCount, 'valid' => $valid, 'skipped' => $skipped, 'segments' => $segmentsTotal,
             'totalCost' => Money::round($total, 4), 'billable' => $billable, 'byStatus' => $byStatus, 'firstSentAt' => $first, 'lastSentAt' => $last,
-            'rows' => $rows, 'errors' => $errors,
+            'errors' => $errors,
         ];
     }
 
@@ -406,51 +462,44 @@ class ReportImportService
     }
 
     /**
-     * CSV text → header list and rows keyed by header. Delimiter , ; or tab (from the header line);
-     * quoted fields may contain newlines; empty rows are skipped.
+     * Reads the CSV one row at a time: the header names first, then each data row keyed by header.
+     * Delimiter , ; or tab (from the header line); quoted fields may contain newlines; empty rows
+     * are skipped.
      *
-     * @return array{headers: list<string>, rows: list<array{line: int, cells: array<string, string>}>}
+     * @param  resource  $fh
+     * @return Generator<int, list<string>|array{line: int, cells: array<string, string>}>
      */
-    private function parse(string $raw): array
+    private function rows($fh): Generator
     {
-        $firstLine = strtok($raw, "\n") ?: '';
+        $maxRows = (int) config('smsflow.uploads.csv_max_rows');
+        $start = ftell($fh);
+        $firstLine = (string) fgets($fh);
+        fseek($fh, $start);
         $counts = [',' => substr_count($firstLine, ','), ';' => substr_count($firstLine, ';'), "\t" => substr_count($firstLine, "\t")];
         arsort($counts);
         $delimiter = $counts[array_key_first($counts)] > 0 ? (string) array_key_first($counts) : ',';
-        $fh = fopen('php://temp', 'r+b');
-        fwrite($fh, $raw);
-        rewind($fh);
-        try {
-            $head = fgetcsv($fh, null, $delimiter, '"', '');
-            if ($head === false || $head === [null]) {
-                throw new AppException(ErrorCode::VALIDATION_ERROR, 'The file has no header row.', ['field' => 'file']);
-            }
-            $headers = array_map(fn ($h) => mb_substr(trim(preg_replace('/\s+/u', ' ', (string) $h) ?? ''), 0, 64), $head);
-            $rows = [];
-            $line = 1;
-            while (($cells = fgetcsv($fh, null, $delimiter, '"', '')) !== false) {
-                $line++;
-                if ($cells === [null] || count(array_filter($cells, fn ($v) => trim((string) $v) !== '')) === 0) {
-                    continue;
-                }
-                if (count($rows) >= self::MAX_ROWS) {
-                    throw new AppException(ErrorCode::VALIDATION_ERROR, 'The file has more than '.number_format(self::MAX_ROWS).' rows. Split it into smaller files.', ['field' => 'file']);
-                }
-                $assoc = [];
-                foreach ($headers as $i => $h) {
-                    if ($h !== '') {
-                        $assoc[$h] = (string) ($cells[$i] ?? '');
-                    }
-                }
-                $rows[] = ['line' => $line, 'cells' => $assoc];
-            }
-            if (! $rows) {
-                throw new AppException(ErrorCode::VALIDATION_ERROR, 'The file has a header row but no data rows.', ['field' => 'file']);
-            }
+        $head = fgetcsv($fh, null, $delimiter, '"', '');
+        if ($head === false || $head === [null]) {
+            throw new AppException(ErrorCode::VALIDATION_ERROR, 'The file has no header row.', ['field' => 'file']);
+        }
+        $headers = array_filter(array_map(fn ($h) => mb_substr(trim(preg_replace('/\s+/u', ' ', (string) $h) ?? ''), 0, 64), $head), fn ($h) => $h !== '');
+        yield array_values($headers);
 
-            return ['headers' => array_values(array_filter($headers, fn ($h) => $h !== '')), 'rows' => $rows];
-        } finally {
-            fclose($fh);
+        $line = 1;
+        $count = 0;
+        while (($cells = fgetcsv($fh, null, $delimiter, '"', '')) !== false) {
+            $line++;
+            if (trim(implode('', $cells)) === '') {
+                continue;
+            }
+            if (++$count > $maxRows) {
+                throw new AppException(ErrorCode::VALIDATION_ERROR, 'The file has more than '.number_format($maxRows).' rows. Split it into smaller files.', ['field' => 'file']);
+            }
+            $assoc = [];
+            foreach ($headers as $i => $h) {
+                $assoc[$h] = (string) ($cells[$i] ?? '');
+            }
+            yield ['line' => $line, 'cells' => $assoc];
         }
     }
 
@@ -507,6 +556,16 @@ class ReportImportService
         return match (true) {
             $k === '' || str_starts_with($k, 'trans') || $k === 'otp' || $k === 'non-promotional' => 'TRANSACTIONAL',
             str_starts_with($k, 'promo') || $k === 'marketing' => 'PROMOTIONAL',
+            default => null,
+        };
+    }
+
+    /** SMS type named by a TAG cell, or null when the tag is something else. */
+    private static function parseTagType(string $v): ?string
+    {
+        return match (strtolower($v)) {
+            'transactional', 'transaction', 'trans', 'otp', 'non-promotional' => 'TRANSACTIONAL',
+            'promotional', 'promotion', 'promo', 'marketing' => 'PROMOTIONAL',
             default => null,
         };
     }
